@@ -1,0 +1,6 @@
+reports/*
+!reports/.gitkeep
+*.log
+*.dmp
+*.tmp
+*.bak
