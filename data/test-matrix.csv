@@ -1,0 +1,6 @@
+TestId,Mode,Profile,Variable,Value,Control,Measure,Status
+P-000,Party,partyserver-lan.cfg,baseline,official-sample-values,none,Startup-and-client-join,planned
+P-001,Party,partyserver-lan.cfg,sv_maxclients,18,baseline,Maximum-client-behavior,planned
+P-002,Party,partyserver-lan.cfg,party_maxplayers,18,baseline,Party-slot-behavior,planned
+P-003,Party,partyserver-lan.cfg,sv_timeout,20,baseline,Disconnect-timeout,planned
+M-000,Match,matchserver-lan.cfg,baseline,official-sample-values,none,Map-start-and-client-join,planned
