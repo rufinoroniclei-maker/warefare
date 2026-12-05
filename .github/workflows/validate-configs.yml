@@ -1,0 +1,17 @@
+name: Validate IW4x profiles
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Party Server profile
+        shell: pwsh
+        run: ./scripts/Validate-IW4xConfig.ps1 -Path ./configs/partyserver-lan.cfg
+      - name: Validate Match Server profile
+        shell: pwsh
+        run: ./scripts/Validate-IW4xConfig.ps1 -Path ./configs/matchserver-lan.cfg
