@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "reference": {
+    "repository": "iw4x/iw4-server-configs",
+    "files": [
+      "DedicatedLobbyServer.bat",
+      "userraw/partyserver.cfg"
+    ],
+    "client_code_commit": "e6fbc4bfa65d128f6f6588b7e88036917579298f",
+    "note": "Values are documented reference values, not guaranteed for every IW4x build or mod."
+  },
+  "parameters": [
+    { "name": "party_enable", "reference_value": 1, "type": "bool", "purpose": "Enable party/lobby system", "status": "documented", "used_in_profile": "partyserver-lan.cfg" },
+    { "name": "sv_maxclients", "reference_value": 18, "type": "integer", "purpose": "Maximum server clients in the sample config", "status": "documented", "used_in_profiles": ["partyserver-lan.cfg", "matchserver-lan.cfg"] },
+    { "name": "party_maxplayers", "reference_value": 18, "type": "integer", "purpose": "Party player limit in the sample config", "status": "documented", "used_in_profile": "partyserver-lan.cfg" },
+    { "name": "sv_timeout", "reference_value": 20, "type": "integer", "purpose": "Client timeout period in the sample config", "status": "documented", "used_in_profiles": ["partyserver-lan.cfg", "matchserver-lan.cfg"] },
+    { "name": "sv_reconnectlimit", "reference_value": 3, "type": "integer", "purpose": "Reconnect attempts in the sample config", "status": "documented", "used_in_profiles": ["partyserver-lan.cfg", "matchserver-lan.cfg"] },
+    { "name": "sv_replaceBots", "reference_value": 1, "type": "bool", "purpose": "Replace test clients with connecting players when full", "status": "documented", "used_in_profiles": ["partyserver-lan.cfg", "matchserver-lan.cfg"] },
+    { "name": "sv_voice", "reference_value": 1, "type": "bool", "purpose": "Voice chat enabled", "status": "documented", "used_in_profiles": ["partyserver-lan.cfg", "matchserver-lan.cfg"] },
+    { "name": "sv_voicequality", "reference_value": 9, "type": "integer", "purpose": "Voice quality in sample config (0-9)", "status": "documented", "used_in_profiles": ["partyserver-lan.cfg", "matchserver-lan.cfg"] },
+    { "name": "sv_lanonly", "reference_value": 1, "type": "bool", "purpose": "Keep this laboratory server LAN-only", "status": "launcher-safety-setting", "used_by_launcher": true },
+    { "name": "net_port", "reference_value": 28960, "type": "integer", "purpose": "UDP server port; configurable when launching", "status": "documented-launcher-setting", "used_by_launcher": true },
+    { "name": "party_host", "reference_value": null, "type": "bool/read-only in IW4x reference", "purpose": "IW4x restores and maintains host state internally; not an initial host-election switch", "status": "do-not-set-in-profile" },
+    { "name": "party_hostmigration", "reference_value": null, "type": "compiled condition in x64 reference", "purpose": "The x64 reference notes it is compiled as always true; old x86 DVAR advice does not apply", "status": "not-a-supported-profile-toggle" }
+  ]
+}
