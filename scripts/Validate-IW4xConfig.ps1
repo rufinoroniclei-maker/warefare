@@ -36,7 +36,7 @@ foreach ($line in Get-Content -LiteralPath $Path) {
     if (-not $trimmed -or $trimmed.StartsWith('//') -or $trimmed.StartsWith('#')) { continue }
 
     if ($trimmed -notmatch '^set(?:a)?\s+([A-Za-z0-9_]+)\s+(.+?)\s*$') {
-        $warnings.Add("Linha $lineNumber: sintaxe não reconhecida; ignorada: $trimmed")
+        $warnings.Add("Linha ${lineNumber}: sintaxe não reconhecida; ignorada: $trimmed")
         continue
     }
 
