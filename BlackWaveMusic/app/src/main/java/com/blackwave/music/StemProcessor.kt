@@ -190,7 +190,7 @@ object StemProcessor {
 
     private fun createInstrumentalMix(directory: File) {
         val sources = listOf("drums", "bass", "other", "guitar", "piano")
-            .map { File(directory, "$$it.wav") }.filter { it.exists() }
+            .map { File(directory, "$it.wav") }.filter { it.exists() }
         if (sources.isEmpty()) return
         val pcm = sources.map { readWavPcm(it) }
         val samples = pcm.minOf { it.size / 2 }
