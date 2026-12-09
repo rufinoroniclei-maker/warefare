@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -41,6 +43,9 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import java.util.Locale
 
 private val Black = Color(0xFF050407)
@@ -217,7 +222,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                         Spacer(Modifier.weight(1f))
                     }
                     else -> {
-                        StemStudioPage()
+                        StemStudioPage(context, songs, player)
                         Spacer(Modifier.weight(1f))
                     }
                 }
@@ -465,39 +470,118 @@ private fun EqualizerPage() {
 }
 
 @Composable
-private fun StemStudioPage() {
+private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Player?) {
+    var selectedSong by remember(songs) { mutableStateOf(songs.firstOrNull()) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    var processing by remember { mutableStateOf(false) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var status by remember { mutableStateOf("O modelo será baixado uma vez e ficará salvo no aparelho.") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var resultDirectory by remember { mutableStateOf<java.io.File?>(null) }
+    var computeInfo by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(16.dp)) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.AutoFixHigh, null, tint = Purple, modifier = Modifier.size(29.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.AutoFixHigh, null, tint = Purple, modifier = Modifier.size(29.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("STEM STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Separação de áudio offline por IA", color = Muted, fontSize = 11.sp)
+            }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("STEM STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text("Separação de áudio por inteligência artificial", color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("MÚSICA PARA SEPARAR", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Box {
+            OutlinedButton(onClick = { menuExpanded = true }, enabled = songs.isNotEmpty() && !processing,
+                modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
+                Text(selectedSong?.title ?: if (songs.isEmpty()) "Nenhuma música na biblioteca" else "Selecionar música",
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ArrowDropDown, null, tint = Purple)
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                songs.forEach { song ->
+                    DropdownMenuItem(text = { Text(song.title, maxLines = 1) }, onClick = {
+                        selectedSong = song; menuExpanded = false; resultDirectory = null; errorMessage = null
+                    })
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("SAÍDAS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         listOf(
             "Vocal" to "Voz principal e backing vocals",
-            "Instrumental" to "Mixagem reconstruída sem vocal",
-            "Bateria" to "Percussão e bateria isoladas",
+            "Bateria" to "Percussão isolada",
             "Baixo" to "Linha de baixo isolada",
-            "Guitarra" to "Guitarras isoladas por modelo especializado",
-            "Outros instrumentos" to "Teclados, metais e demais fontes"
+            "Guitarra" to "Guitarra isolada pelo modelo de seis fontes",
+            "Piano" to "Piano isolado",
+            "Outros instrumentos" to "Demais fontes instrumentais",
+            "Instrumental" to "Mixagem sem vocal, reconstruída dos stems"
         ).forEach { (name, description) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.GraphicEq, null, tint = Purple)
-                Spacer(Modifier.width(10.dp))
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.GraphicEq, null, tint = Purple, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(9.dp))
                 Column {
-                    Text(name, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                    Text(name, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 12.sp)
                     Text(description, color = Muted, fontSize = 10.sp)
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Divider(color = Color(0xFF342B3D))
-        Spacer(Modifier.height(12.dp))
-        Text("Motor de IA pendente de integração", color = Purple, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                val song = selectedSong ?: return@Button
+                scope.launch {
+                    processing = true; progress = 0f; errorMessage = null; resultDirectory = null
+                    try {
+                        val result = StemProcessor.separate(context, song.uri) { fraction, stage ->
+                            mainHandler.post { progress = fraction.coerceIn(0f, 1f); status = stage }
+                        }
+                        val count = withContext(Dispatchers.IO) { StemProcessor.exportOutputs(context, result.directory) }
+                        resultDirectory = result.directory
+                        computeInfo = result.computeInfo
+                        status = "$count arquivos WAV salvos em Música/BlackWave Stems."
+                        progress = 1f
+                    } catch (error: Throwable) {
+                        errorMessage = error.message ?: "Falha durante a separação."
+                    } finally { processing = false }
+                }
+            },
+            enabled = selectedSong != null && !processing,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Purple, disabledContainerColor = Color(0xFF493B52))
+        ) {
+            Icon(Icons.Default.AutoFixHigh, null, tint = Black); Spacer(Modifier.width(8.dp))
+            Text(if (processing) "Processando…" else "Separar música", color = Black, fontWeight = FontWeight.Bold)
+        }
+        if (processing || progress > 0f) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Purple, trackColor = Color(0xFF44394D))
+            Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+        } else Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+        errorMessage?.let { Text(it, color = Color(0xFFFF8585), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)) }
+        resultDirectory?.let { directory ->
+            Spacer(Modifier.height(10.dp)); Divider(color = Color(0xFF342B3D))
+            Text("FAIXAS GERADAS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
+            directory.listFiles()?.filter { it.extension == "wav" }?.sortedBy { it.name }?.forEach { file ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(file.nameWithoutExtension.replaceFirstChar { it.uppercase() }, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        player?.setMediaItem(MediaItem.fromUri(Uri.fromFile(file))); player?.prepare(); player?.play()
+                    }, enabled = player != null) { Icon(Icons.Default.PlayArrow, "Reproduzir ${file.name}", tint = Purple) }
+                }
+            }
+            if (computeInfo.isNotBlank()) Text(computeInfo, color = Muted, fontSize = 9.sp)
+        }
+        Spacer(Modifier.height(8.dp))
         Text(
-            "A interface apresenta seis saídas planejadas. A separação real ainda depende da integração dos modelos offline: o conjunto-base separa vocal, bateria, baixo e outros; a guitarra exige um modelo/estágio especializado adicional. O instrumental será reconstruído sem vocal. Nenhuma separação é simulada nesta tela.",
-            color = Muted, fontSize = 11.sp
+            "O primeiro uso baixa o modelo verificado (aprox. 55 MB). Depois, a separação é local e não envia a música para servidores. Recomendado: aparelho ARM64 com 6 GB ou mais de RAM; o processamento pode aquecer o celular e consumir bastante memória.",
+            color = Muted, fontSize = 10.sp
         )
     }
 }
