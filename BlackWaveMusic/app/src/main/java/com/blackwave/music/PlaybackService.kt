@@ -10,6 +10,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this).build()
+        AudioEffects.attach(player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
     }
 
@@ -17,6 +18,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         mediaSession?.run {
+            AudioEffects.release()
             player.release()
             release()
         }
