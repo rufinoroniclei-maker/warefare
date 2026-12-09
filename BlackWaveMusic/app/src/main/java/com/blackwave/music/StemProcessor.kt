@@ -4,6 +4,9 @@ import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.content.ContentValues
+import android.os.Environment
+import android.provider.MediaStore
 import android.net.Uri
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +66,36 @@ object StemProcessor {
         }
 
     fun cancel() = NativeEngine.cancel()
+
+    fun exportOutputs(context: Context, directory: File): Int {
+        val files = directory.listFiles()?.filter { it.extension.equals("wav", true) } ?: return 0
+        var exported = 0
+        files.forEach { file ->
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "BlackWave - ${file.nameWithoutExtension} - ${System.currentTimeMillis()}.wav")
+                put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BlackWave Stems")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        FileInputStream(file).use { input -> input.copyTo(output) }
+                    } ?: error("Não foi possível gravar o arquivo exportado.")
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    context.contentResolver.update(uri, values, null, null)
+                    exported++
+                } catch (error: Exception) {
+                    context.contentResolver.delete(uri, null, null)
+                    throw error
+                }
+            }
+        }
+        return exported
+    }
+
 
     private fun downloadModel(target: File, progress: (Float) -> Unit) {
         val temp = File(target.parentFile, target.name + ".part")
