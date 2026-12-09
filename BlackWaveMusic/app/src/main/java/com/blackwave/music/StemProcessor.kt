@@ -28,7 +28,7 @@ object StemProcessor {
 
     data class Result(val directory: File, val computeInfo: String)
 
-    suspend fun separate(context: Context, source: Uri, onProgress: (Float, String) -> Unit): Result =
+    suspend fun separate(context: Context, source: Uri, fastMode: Boolean = true, onProgress: (Float, String) -> Unit): Result =
         withContext(Dispatchers.IO) {
             val root = File(context.filesDir, "blackwave-stems").apply { mkdirs() }
             val model = File(root, "htdemucs_6s.safetensors")
@@ -51,9 +51,23 @@ object StemProcessor {
 
             val output = File(root, "separated-${System.currentTimeMillis()}").apply { mkdirs() }
             val memory = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-            val info = android.app.ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
-            val segmentThreads = if (info.totalMem >= 8L * 1024 * 1024 * 1024) 2 else 1
-            onProgress(0.42f, "Separando seis fontes com IA no aparelho…")
+            val memoryInfo = android.app.ActivityManager.MemoryInfo().also { memory.getMemoryInfo(it) }
+            val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) power.currentThermalStatus
+                else android.os.PowerManager.THERMAL_STATUS_NONE
+
+            // Cada segmento Demucs consome aproximadamente 0,6 GB. Só aumentamos
+            // o paralelismo quando há RAM realmente disponível, não pela RAM total.
+            val availableRam = memoryInfo.availMem
+            val segmentThreads = when {
+                !fastMode -> 1
+                thermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> 1
+                availableRam >= 4L * 1024 * 1024 * 1024 -> 3
+                availableRam >= 2L * 1024 * 1024 * 1024 -> 2
+                else -> 1
+            }
+            val modeLabel = if (fastMode) "Rápido" else "Econômico"
+            onProgress(0.42f, "Modo $modeLabel: IA local usando $segmentThreads segmento(s)…")
             NativeEngine.separate(
                 prepared.absolutePath, output.absolutePath,
                 selected = NativeEngine.SOURCES.toSet(),
