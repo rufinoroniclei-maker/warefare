@@ -113,7 +113,7 @@ object StemProcessor {
 
     private fun sanitizeName(value: String, maxLength: Int, fallback: String): String =
         value.map { ch ->
-            if (ch in charArrayOf('\\\\', '/', ':', '*', '?', '"', '<', '>', '|')) '_' else ch
+            if (ch.code == 92 || ch in charArrayOf('/', ':', '*', '?', '"', '<', '>', '|')) '_' else ch
         }.joinToString("").trim().take(maxLength).ifBlank { fallback }
 
     private fun safeFolderName(value: String): String = sanitizeName(value, 70, "Separação")
