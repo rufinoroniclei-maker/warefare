@@ -1,28 +1,41 @@
 # BlackWave Music
 
-Player de música local para Android, com interface AMOLED preta e destaque roxo.
+Player Android nativo com interface AMOLED preta e destaque roxo.
 
-## Funcionalidades implementadas
+## Funcionalidades
 - Biblioteca local de áudio via MediaStore.
 - Reprodução em segundo plano com Media3 MediaSessionService.
-- Controles de reprodução, busca na faixa, shuffle e repetição.
-- Playlists locais persistidas no dispositivo: criar, excluir, adicionar e remover faixas.
-- Equalizador do Android com bandas, presets disponíveis no dispositivo, reforço de graves e efeito espacial (quando suportados pelo aparelho).
-- Tela Stem Studio com seis saídas planejadas: vocal, bateria, baixo, guitarra, outros instrumentos e instrumental sem vocal.
+- Controles, busca na faixa, shuffle e repetição.
+- Playlists locais persistidas no dispositivo.
+- Equalizador do Android (conforme suporte do aparelho).
+- Stem Studio com separação local de seis fontes: vocal, bateria, baixo, guitarra, piano e outros instrumentos.
+- Mix instrumental sem vocal reconstruída a partir das fontes separadas.
+- Exportação dos WAVs para Música/BlackWave Stems.
 
-## Limitação atual — separação por IA
-A separação real ainda não está ativa. O conjunto-base deverá separar vocal, bateria, baixo e outros instrumentos; guitarra terá um modelo/estágio especializado adicional, e o instrumental será reconstruído sem vocal. É necessário validar a compatibilidade e o desempenho dos modelos no Android antes de anunciar a função como operacional. Nenhum áudio é enviado ou separado nesta versão.
+## Separação offline
+O motor usa Demucs Android Engine em C++/JNI com o modelo HTDemucs 6-source. O modelo (aprox. 55 MB) é baixado no primeiro uso, verificado por SHA-256 e mantido no armazenamento privado do app. Depois do download, a separação ocorre no aparelho e não envia a música para servidores.
+
+O processamento exige Android 10 ou superior e ABI arm64-v8a. Recomenda-se aparelho com pelo menos 6 GB de RAM livre/disponível; o motor pode consumir vários GB em picos, aquecer o aparelho e levar tempo conforme duração e hardware. Em aparelhos com menos memória, o motor usa um segmento por vez, mas ainda pode falhar por falta de memória. A aceleração Vulkan depende da GPU; o motor possui fallback de CPU.
+
+## Dependências e licenças
+- Demucs Android Engine: MIT, copyright Jeroen Paauwe; código-base demucs.cpp MIT, copyright Sevag H.
+- Demucs / pesos HTDemucs 6-source: MIT, copyright Meta Platforms.
+- Eigen: MPL-2.0.
+- Media3 e AndroidX: licenças de seus respectivos projetos.
+
+Consulte `THIRD_PARTY_NOTICES.md` para os avisos de terceiros.
 
 ## Compilar
-Abra a pasta `BlackWaveMusic` no Android Studio ou execute:
+O workflow do GitHub Actions baixa a revisão fixada do motor nativo e seus submódulos, instala Android NDK r27 e CMake 3.22.1 e executa:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-O APK de depuração fica em `app/build/outputs/apk/debug/app-debug.apk`.
+O APK debug é publicado como artifact `BlackWave-Music-debug`.
 
 ## Compatibilidade
-- minSdk 26
+- minSdk 29 (Android 10)
 - targetSdk 34
-- Java 17
+- ABI: arm64-v8a
+- Java 17 / Kotlin
