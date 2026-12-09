@@ -385,11 +385,15 @@ private fun EqualizerPage() {
     val maxLevel = range.second.toFloat()
 
     LaunchedEffect(Unit) {
-        delay(700)
-        available = AudioEffects.isAvailable()
-        enabled = AudioEffects.enabled()
-        bandValues = (0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }
-        presetNames = AudioEffects.presetNames()
+        while (true) {
+            available = AudioEffects.isAvailable()
+            if (available) {
+                enabled = AudioEffects.enabled()
+                bandValues = (0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }
+                presetNames = AudioEffects.presetNames()
+            }
+            delay(700)
+        }
     }
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(14.dp)) {
