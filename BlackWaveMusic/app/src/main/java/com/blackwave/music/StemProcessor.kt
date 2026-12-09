@@ -111,11 +111,14 @@ object StemProcessor {
         return tracks
     }
 
-    private fun safeFolderName(value: String): String =
-        value.replace(Regex("[\\\\/:*?\\"<>|]"), "_").trim().take(70).ifBlank { "Separação" }
+    private fun sanitizeName(value: String, maxLength: Int, fallback: String): String =
+        value.map { ch ->
+            if (ch in charArrayOf('\\\\', '/', ':', '*', '?', '"', '<', '>', '|')) '_' else ch
+        }.joinToString("").trim().take(maxLength).ifBlank { fallback }
 
-    private fun safeFileName(value: String): String =
-        value.replace(Regex("[\\\\/:*?\\"<>|]"), "_").trim().take(45).ifBlank { "Música" }
+    private fun safeFolderName(value: String): String = sanitizeName(value, 70, "Separação")
+
+    private fun safeFileName(value: String): String = sanitizeName(value, 45, "Música")
 
 
     private fun downloadModel(target: File, progress: (Float) -> Unit) {
