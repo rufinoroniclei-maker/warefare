@@ -162,7 +162,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                         Spacer(Modifier.height(10.dp))
                         if (!permissionGranted) {
                             EmptyMessage("Acesse suas músicas", "Permita que o BlackWave leia os áudios do aparelho.") {
-                                permissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
+                                permissionLauncher.launch(audioPermission())
                             }
                             Spacer(Modifier.weight(1f))
                         } else if (songs.isEmpty()) {
@@ -692,9 +692,11 @@ private fun playSongs(player: Player?, songs: List<LocalSong>, startIndex: Int) 
     player?.play()
 }
 
+private fun audioPermission(): String =
+    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
+
 private fun hasAudioPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_AUDIO) == PackageManager.PERMISSION_GRANTED
+    ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED
 
 private fun loadSongs(context: Context): List<LocalSong> {
     val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
