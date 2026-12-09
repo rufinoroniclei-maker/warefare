@@ -10,7 +10,13 @@ android {
 
     defaultConfig {
         applicationId = "com.blackwave.music"
-        minSdk = 26
+        minSdk = 29
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DSDENGINE_JNI=ON", "-DSDENGINE_JNI_CLASS=com/blackwave/music/NativeEngine")
+            }
+        }
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0"
@@ -27,6 +33,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    externalNativeBuild {
+        cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" }
+    }
+    ndkVersion = "27.2.12479018"
     buildFeatures { compose = true }
 }
 
