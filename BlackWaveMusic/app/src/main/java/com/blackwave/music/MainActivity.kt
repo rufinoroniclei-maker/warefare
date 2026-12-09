@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -158,7 +159,11 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     selectedIndex = index
-                                    player?.setMediaItems(songs.map { MediaItem.fromUri(it.uri) }, index, 0L)
+                                    player?.setMediaItems(songs.map { song ->
+                                        MediaItem.Builder().setUri(song.uri).setMediaMetadata(
+                                            MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
+                                        ).build()
+                                    }, index, 0L)
                                     player?.prepare()
                                     player?.play()
                                 }.padding(vertical = 11.dp, horizontal = 8.dp),
@@ -191,6 +196,8 @@ private fun PlayerPanel(player: Player?) {
     var playing by remember { mutableStateOf(false) }
     var duration by remember { mutableLongStateOf(0L) }
     var position by remember { mutableLongStateOf(0L) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableIntStateOf(Player.REPEAT_MODE_OFF) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -242,6 +249,23 @@ private fun PlayerPanel(player: Player?) {
             Text(formatTime(position), color = Muted, fontSize = 10.sp)
             Spacer(Modifier.weight(1f))
             Text(formatTime(duration), color = Muted, fontSize = 10.sp)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
+                shuffleEnabled = !(player?.shuffleModeEnabled ?: shuffleEnabled)
+                player?.shuffleModeEnabled = shuffleEnabled
+            }) { Icon(Icons.Default.Shuffle, null, tint = if (shuffleEnabled) Purple else Muted) }
+            IconButton(onClick = {
+                repeatMode = when (player?.repeatMode ?: repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                player?.repeatMode = repeatMode
+            }) {
+                Icon(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    null, tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Purple)
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { player?.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
