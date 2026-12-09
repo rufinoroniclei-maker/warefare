@@ -92,7 +92,7 @@ std::string encodeWav(const std::string& inputPath, const std::string& outputPat
         const int frames = static_cast<int>(aligned / (channels * 2));
         const int encoded = channels == 2
             ? lame_encode_buffer_interleaved(encoder, pcm.data(), frames, mp3.data(), static_cast<int>(mp3.size()))
-            : lame_encode_buffer(encoder, pcm.data(), nullptr, frames, mp3.data(), static_cast<int>(mp3.size()));
+            : lame_encode_buffer(encoder, pcm.data(), pcm.data(), frames, mp3.data(), static_cast<int>(mp3.size()));
         if (encoded < 0) {
             out.close(); std::remove(outputPath.c_str()); lame_close(encoder);
             return "Erro durante a codificação MP3.";
