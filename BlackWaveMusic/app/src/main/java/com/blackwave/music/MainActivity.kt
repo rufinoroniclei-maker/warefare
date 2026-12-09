@@ -17,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,10 +40,11 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 private val Black = Color(0xFF050407)
-private val Surface = Color(0xFF15121B)
+private val Panel = Color(0xFF15121B)
 private val Purple = Color(0xFFB45CFF)
 private val Muted = Color(0xFF9A93A5)
 
@@ -85,7 +87,12 @@ class MainActivity : ComponentActivity() {
 private fun BlackWaveApp(context: Context, player: Player?) {
     var songs by remember { mutableStateOf(emptyList<LocalSong>()) }
     var permissionGranted by remember { mutableStateOf(hasAudioPermission(context)) }
-    var selectedIndex by remember { mutableIntStateOf(0) }
+    var playlists by remember { mutableStateOf(PlaylistStore.load(context)) }
+    var page by remember { mutableStateOf("Músicas") }
+    var openedPlaylistId by remember { mutableStateOf<String?>(null) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
+    var songToAdd by remember { mutableStateOf<LocalSong?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -98,94 +105,395 @@ private fun BlackWaveApp(context: Context, player: Player?) {
         if (permissionGranted) songs = loadSongs(context)
     }
 
+    fun refreshPlaylists() { playlists = PlaylistStore.load(context) }
+
     MaterialTheme(
         colorScheme = darkColorScheme(
-            background = Black,
-            surface = Surface,
-            primary = Purple,
-            onBackground = Color.White,
-            onSurface = Color.White
+            background = Black, surface = Panel, primary = Purple,
+            onBackground = Color.White, onSurface = Color.White
         )
     ) {
-        Column(
-            Modifier.fillMaxSize().background(Black).padding(horizontal = 20.dp)
-        ) {
-            Spacer(Modifier.height(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Purple),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Default.GraphicEq, null, tint = Black, modifier = Modifier.size(27.dp)) }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("BLACKWAVE", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-                    Text("MUSIC PLAYER", color = Purple, fontSize = 10.sp, letterSpacing = 2.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                Icon(Icons.Default.Headphones, null, tint = Muted)
-            }
-            Spacer(Modifier.height(28.dp))
-            Text("SUA BIBLIOTECA", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Text("${songs.size} músicas encontradas", color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(16.dp))
-
-            if (!permissionGranted) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LibraryMusic, null, tint = Purple, modifier = Modifier.size(56.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text("Acesse suas músicas", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Permita que o BlackWave leia os áudios do aparelho.", color = Muted)
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = { permissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO) },
-                            colors = ButtonDefaults.buttonColors(containerColor = Purple)
-                        ) { Text("Permitir acesso", color = Black) }
+        Column(Modifier.fillMaxSize().background(Black).padding(horizontal = 18.dp)) {
+            Spacer(Modifier.height(22.dp))
+            Header()
+            Spacer(Modifier.height(20.dp))
+            if (openedPlaylistId != null) {
+                val playlist = playlists.firstOrNull { it.id == openedPlaylistId }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { openedPlaylistId = null }) {
+                        Icon(Icons.Default.ArrowBack, "Voltar", tint = Color.White)
                     }
+                    Column(Modifier.weight(1f)) {
+                        Text(playlist?.name ?: "Playlist", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("${playlist?.songIds?.size ?: 0} faixas", color = Muted, fontSize = 12.sp)
+                    }
+                    IconButton(onClick = {
+                        playlist?.let { p ->
+                            val selected = songs.filter { p.songIds.contains(it.id) }
+                            playSongs(player, selected, 0)
+                        }
+                    }) { Icon(Icons.Default.PlayCircle, "Reproduzir playlist", tint = Purple, modifier = Modifier.size(30.dp)) }
                 }
-            } else if (songs.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.MusicOff, null, tint = Muted, modifier = Modifier.size(48.dp))
-                        Spacer(Modifier.height(12.dp))
-                        Text("Nenhuma música encontrada", color = Color.White)
-                        Text("Adicione arquivos de áudio ao dispositivo.", color = Muted, fontSize = 12.sp)
+                val selectedSongs = songs.filter { playlist?.songIds?.contains(it.id) == true }
+                if (selectedSongs.isEmpty()) {
+                    EmptyMessage("Playlist vazia", "Adicione músicas pela biblioteca.")
+                } else {
+                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+                        items(selectedSongs, key = { it.id }) { song ->
+                            SongRow(song, onPlay = { playSongs(player, selectedSongs, selectedSongs.indexOf(song)) },
+                                onAdd = { }, onRemove = {
+                                    playlist?.let { PlaylistStore.removeSong(context, it.id, song.id); refreshPlaylists() }
+                                }, showRemove = true)
+                        }
                     }
                 }
             } else {
-                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-                    itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                        Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    selectedIndex = index
-                                    player?.setMediaItems(songs.map { song ->
-                                        MediaItem.Builder().setUri(song.uri).setMediaMetadata(
-                                            MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
-                                        ).build()
-                                    }, index, 0L)
-                                    player?.prepare()
-                                    player?.play()
-                                }.padding(vertical = 11.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Surface), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.MusicNote, null, tint = Purple)
+                NavigationTabs(page) { page = it }
+                Spacer(Modifier.height(14.dp))
+                when (page) {
+                    "Músicas" -> {
+                        Text("SUA BIBLIOTECA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("${songs.size} músicas encontradas", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(10.dp))
+                        if (!permissionGranted) {
+                            EmptyMessage("Acesse suas músicas", "Permita que o BlackWave leia os áudios do aparelho.") {
+                                permissionLauncher.launch(Manifest.permission.READ_MEDIA_AUDIO)
                             }
-                            Spacer(Modifier.width(12.dp))
+                            Spacer(Modifier.weight(1f))
+                        } else if (songs.isEmpty()) {
+                            EmptyMessage("Nenhuma música encontrada", "Adicione arquivos de áudio ao dispositivo.")
+                            Spacer(Modifier.weight(1f))
+                        } else {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+                                itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                                    SongRow(song, onPlay = { playSongs(player, songs, index) }, onAdd = { songToAdd = song })
+                                }
+                            }
+                        }
+                    }
+                    "Playlists" -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(song.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                                Text(song.artist.ifBlank { "Artista desconhecido" }, color = Muted, fontSize = 12.sp, maxLines = 1)
+                                Text("SUAS PLAYLISTS", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("Organize suas faixas do seu jeito", color = Muted, fontSize = 12.sp)
                             }
-                            Text(formatTime(song.duration), color = Muted, fontSize = 11.sp)
+                            Button(onClick = { showCreatePlaylist = true }, colors = ButtonDefaults.buttonColors(containerColor = Purple), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                                Icon(Icons.Default.Add, null, tint = Black)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Criar", color = Black)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        if (playlists.isEmpty()) {
+                            EmptyMessage("Nenhuma playlist ainda", "Crie uma playlist e adicione músicas da biblioteca.")
+                            Spacer(Modifier.weight(1f))
+                        } else {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+                                items(playlists, key = { it.id }) { playlist ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp))
+                                            .background(Panel).clickable { openedPlaylistId = playlist.id }.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.QueueMusic, null, tint = Purple)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(playlist.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                            Text("${playlist.songIds.size} faixas", color = Muted, fontSize = 11.sp)
+                                        }
+                                        IconButton(onClick = { PlaylistStore.delete(context, playlist.id); refreshPlaylists() }) {
+                                            Icon(Icons.Default.DeleteOutline, "Excluir playlist", tint = Muted)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    "Equalizador" -> {
+                        EqualizerPage()
+                        Spacer(Modifier.weight(1f))
+                    }
+                    else -> {
+                        StemStudioPage()
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            PlayerPanel(player)
+            Spacer(Modifier.height(14.dp))
+        }
+
+        if (showCreatePlaylist) {
+            AlertDialog(
+                onDismissRequest = { showCreatePlaylist = false },
+                title = { Text("Nova playlist") },
+                text = {
+                    OutlinedTextField(value = newPlaylistName, onValueChange = { newPlaylistName = it },
+                        label = { Text("Nome da playlist") }, singleLine = true)
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        PlaylistStore.create(context, newPlaylistName)
+                        newPlaylistName = ""
+                        showCreatePlaylist = false
+                        refreshPlaylists()
+                    }) { Text("Criar", color = Purple) }
+                },
+                dismissButton = { TextButton(onClick = { showCreatePlaylist = false }) { Text("Cancelar") } },
+                containerColor = Panel, titleContentColor = Color.White, textContentColor = Muted
+            )
+        }
+
+        songToAdd?.let { song ->
+            AlertDialog(
+                onDismissRequest = { songToAdd = null },
+                title = { Text("Adicionar à playlist") },
+                text = {
+                    if (playlists.isEmpty()) {
+                        Text("Você ainda não criou playlists.", color = Muted)
+                    } else {
+                        Column {
+                            playlists.forEach { playlist ->
+                                TextButton(onClick = {
+                                    PlaylistStore.addSong(context, playlist.id, song.id)
+                                    refreshPlaylists()
+                                    songToAdd = null
+                                }) {
+                                    Icon(Icons.Default.QueueMusic, null, tint = Purple)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(playlist.name, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { songToAdd = null }) { Text("Fechar", color = Purple) }
+                },
+                dismissButton = {
+                    if (playlists.isEmpty()) TextButton(onClick = { songToAdd = null; showCreatePlaylist = true }) {
+                        Text("Criar playlist", color = Purple)
+                    }
+                },
+                containerColor = Panel, titleContentColor = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Purple), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.GraphicEq, null, tint = Black, modifier = Modifier.size(27.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("BLACKWAVE", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Text("MUSIC PLAYER", color = Purple, fontSize = 10.sp, letterSpacing = 2.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Icon(Icons.Default.Headphones, null, tint = Muted)
+    }
+}
+
+@Composable
+private fun NavigationTabs(selected: String, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Músicas", "Playlists", "Equalizador", "Stems").forEach { label ->
+            val icon = when (label) {
+                "Músicas" -> Icons.Default.LibraryMusic
+                "Playlists" -> Icons.Default.QueueMusic
+                "Equalizador" -> Icons.Default.Tune
+                else -> Icons.Default.AutoFixHigh
+            }
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .background(if (selected == label) Color(0xFF2B1738) else Panel)
+                    .clickable { onSelect(label) }.padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(icon, null, tint = if (selected == label) Purple else Muted, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.height(3.dp))
+                Text(label, color = if (selected == label) Color.White else Muted, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongRow(
+    song: LocalSong,
+    onPlay: () -> Unit,
+    onAdd: () -> Unit,
+    onRemove: () -> Unit = {},
+    showRemove: Boolean = false
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPlay() }.padding(vertical = 9.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Panel), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.MusicNote, null, tint = Purple)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(song.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+            Text(song.artist.ifBlank { "Artista desconhecido" }, color = Muted, fontSize = 11.sp, maxLines = 1)
+        }
+        Text(formatTime(song.duration), color = Muted, fontSize = 10.sp)
+        if (showRemove) {
+            IconButton(onClick = onRemove) { Icon(Icons.Default.RemoveCircleOutline, "Remover da playlist", tint = Muted) }
+        } else {
+            IconButton(onClick = onAdd) { Icon(Icons.Default.PlaylistAdd, "Adicionar à playlist", tint = Purple) }
+        }
+    }
+}
+
+@Composable
+private fun EmptyMessage(title: String, message: String, action: (() -> Unit)? = null) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 190.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(18.dp)) {
+            Icon(Icons.Default.MusicOff, null, tint = Muted, modifier = Modifier.size(42.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(message, color = Muted, fontSize = 12.sp)
+            if (action != null) {
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = action, colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                    Text("Permitir acesso", color = Black)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualizerPage() {
+    var available by remember { mutableStateOf(AudioEffects.isAvailable()) }
+    var enabled by remember { mutableStateOf(AudioEffects.enabled()) }
+    var bandValues by remember { mutableStateOf((0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }) }
+    var presetNames by remember { mutableStateOf(AudioEffects.presetNames()) }
+    var selectedPreset by remember { mutableIntStateOf(-1) }
+    var bass by remember { mutableFloatStateOf(0f) }
+    var surround by remember { mutableFloatStateOf(0f) }
+    val range = AudioEffects.bandLevelRange()
+    val minLevel = range.first.toFloat()
+    val maxLevel = range.second.toFloat()
+
+    LaunchedEffect(Unit) {
+        delay(700)
+        available = AudioEffects.isAvailable()
+        enabled = AudioEffects.enabled()
+        bandValues = (0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }
+        presetNames = AudioEffects.presetNames()
+    }
+
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("EQUALIZADOR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(if (available) "Efeitos de áudio do Android" else "Aguardando sessão de reprodução", color = Muted, fontSize = 11.sp)
+            }
+            Switch(checked = enabled, onCheckedChange = {
+                enabled = it
+                AudioEffects.setEnabled(it)
+            }, enabled = available, colors = SwitchDefaults.colors(checkedThumbColor = Purple, checkedTrackColor = Color(0xFF56306F)))
+        }
+        if (!available) {
+            Text("Inicie uma música para ativar os controles do equalizador.", color = Muted, fontSize = 12.sp)
+        } else {
+            if (presetNames.isNotEmpty()) {
+                Text("PREDEFINIÇÕES", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Normal", "Rock", "Pop", "Jazz").forEach { preferred ->
+                        val index = presetNames.indexOfFirst { it.contains(preferred, ignoreCase = true) }
+                        if (index >= 0) {
+                            FilterChip(
+                                selected = selectedPreset == index,
+                                onClick = {
+                                    selectedPreset = index
+                                    AudioEffects.usePreset(index)
+                                    bandValues = (0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }
+                                    enabled = true
+                                    AudioEffects.setEnabled(true)
+                                },
+                                label = { Text(preferred, fontSize = 10.sp) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A2050), selectedLabelColor = Color.White)
+                            )
                         }
                     }
                 }
             }
-
-            PlayerPanel(player)
-            Spacer(Modifier.height(18.dp))
+            Text("BANDAS", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+            bandValues.forEachIndexed { index, level ->
+                val frequency = AudioEffects.bandCenterFrequency(index) / 1000f
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (frequency >= 1f) "${"%.1f".format(Locale.US, frequency)} kHz" else "${(frequency * 1000).toInt()} Hz",
+                            color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("${level / 100} dB", color = Purple, fontSize = 10.sp)
+                    }
+                    Slider(
+                        value = level.toFloat().coerceIn(minLevel, maxLevel),
+                        onValueChange = { value ->
+                            AudioEffects.setBandLevel(index, value.toInt())
+                            bandValues = bandValues.toMutableList().also { it[index] = value.toInt() }
+                        },
+                        valueRange = minLevel..maxLevel,
+                        enabled = enabled,
+                        colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple)
+                    )
+                }
+            }
+            Text("GRAVES", color = Muted, fontSize = 10.sp)
+            Slider(value = bass, onValueChange = { bass = it; AudioEffects.setBassStrength((it * 1000).toInt()) },
+                valueRange = 0f..1f, enabled = enabled, colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
+            Text("ESPACIAL", color = Muted, fontSize = 10.sp)
+            Slider(value = surround, onValueChange = { surround = it; AudioEffects.setVirtualizerStrength((it * 1000).toInt()) },
+                valueRange = 0f..1f, enabled = enabled, colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
+            Text("A disponibilidade dos efeitos depende do fabricante e do hardware do aparelho.", color = Muted, fontSize = 10.sp)
         }
+    }
+}
+
+@Composable
+private fun StemStudioPage() {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(16.dp)) {
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.AutoFixHigh, null, tint = Purple, modifier = Modifier.size(29.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("STEM STUDIO", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text("Separação de áudio por inteligência artificial", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        listOf(
+            "Vocal" to "Voz principal e backing vocals",
+            "Instrumental" to "Acompanhamento sem voz",
+            "Bateria" to "Percussão e bateria",
+            "Baixo" to "Linha de baixo",
+            "Outros instrumentos" to "Guitarras, teclados e demais fontes"
+        ).forEach { (name, description) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.GraphicEq, null, tint = Purple)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(name, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                    Text(description, color = Muted, fontSize = 10.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Divider(color = Color(0xFF342B3D))
+        Spacer(Modifier.height(12.dp))
+        Text("Motor de IA pendente de integração", color = Purple, fontWeight = FontWeight.Bold)
+        Text(
+            "A interface e os destinos dos stems estão preparados, mas a separação real ainda não foi ativada. Ela depende de incorporar um modelo de IA compatível (com vários GB em alguns casos) ou de um serviço de processamento. Não vou simular uma separação que ainda não acontece.",
+            color = Muted, fontSize = 11.sp
+        )
     }
 }
 
@@ -202,7 +510,7 @@ private fun PlayerPanel(player: Player?) {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                title = mediaItem?.mediaMetadata?.title?.toString() ?: player?.currentMediaItem?.mediaId ?: "Tocando agora"
+                title = mediaItem?.mediaMetadata?.title?.toString() ?: "Tocando agora"
                 artist = mediaItem?.mediaMetadata?.artist?.toString() ?: " "
                 duration = player?.duration?.coerceAtLeast(0L) ?: 0L
                 position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
@@ -222,19 +530,19 @@ private fun PlayerPanel(player: Player?) {
         while (playing) {
             position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
             duration = player?.duration?.coerceAtLeast(0L) ?: 0L
-            kotlinx.coroutines.delay(500)
+            delay(500)
         }
     }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Surface).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Album, null, tint = Purple, modifier = Modifier.size(28.dp))
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Album, null, tint = Purple, modifier = Modifier.size(26.dp))
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(artist, color = Muted, fontSize = 12.sp, maxLines = 1)
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1)
             }
             Icon(Icons.Default.GraphicEq, null, tint = Purple)
         }
@@ -242,42 +550,57 @@ private fun PlayerPanel(player: Player?) {
             value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f,
             onValueChange = { position = it.toLong() },
             onValueChangeFinished = { if (duration > 0) player?.seekTo(position) },
-            valueRange = 0f..(duration.coerceAtLeast(1L).toFloat()),
+            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
             colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple, inactiveTrackColor = Color(0xFF44394D))
         )
         Row {
-            Text(formatTime(position), color = Muted, fontSize = 10.sp)
+            Text(formatTime(position), color = Muted, fontSize = 9.sp)
             Spacer(Modifier.weight(1f))
-            Text(formatTime(duration), color = Muted, fontSize = 10.sp)
+            Text(formatTime(duration), color = Muted, fontSize = 9.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 shuffleEnabled = !(player?.shuffleModeEnabled ?: shuffleEnabled)
                 player?.shuffleModeEnabled = shuffleEnabled
             }) { Icon(Icons.Default.Shuffle, null, tint = if (shuffleEnabled) Purple else Muted) }
-            IconButton(onClick = {
-                repeatMode = when (player?.repeatMode ?: repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = {
+                    repeatMode = when (player?.repeatMode ?: repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                    player?.repeatMode = repeatMode
+                }) {
+                    Icon(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        null, tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Purple)
                 }
-                player?.repeatMode = repeatMode
-            }) {
-                Icon(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                    null, tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Purple)
+                IconButton(onClick = { player?.seekToPreviousMediaItem() }) {
+                    Icon(Icons.Default.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+                IconButton(onClick = { if (player?.isPlaying == true) player.pause() else player?.play() },
+                    modifier = Modifier.size(52.dp).clip(CircleShape).background(Purple)) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Black, modifier = Modifier.size(34.dp))
+                }
+                IconButton(onClick = { player?.seekToNextMediaItem() }) {
+                    Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                }
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { player?.seekToPreviousMediaItem() }) { Icon(Icons.Default.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
-            Spacer(Modifier.width(14.dp))
-            IconButton(
-                onClick = { if (player?.isPlaying == true) player.pause() else player?.play() },
-                modifier = Modifier.size(58.dp).clip(CircleShape).background(Purple)
-            ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Black, modifier = Modifier.size(36.dp)) }
-            Spacer(Modifier.width(14.dp))
-            IconButton(onClick = { player?.seekToNextMediaItem() }) { Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+            Spacer(Modifier.width(4.dp))
         }
     }
+}
+
+private fun playSongs(player: Player?, songs: List<LocalSong>, startIndex: Int) {
+    if (songs.isEmpty()) return
+    val items = songs.map { song ->
+        MediaItem.Builder().setUri(song.uri).setMediaMetadata(
+            MediaMetadata.Builder().setTitle(song.title).setArtist(song.artist).setAlbumTitle(song.album).build()
+        ).build()
+    }
+    player?.setMediaItems(items, startIndex.coerceIn(items.indices), 0L)
+    player?.prepare()
+    player?.play()
 }
 
 private fun hasAudioPermission(context: Context): Boolean =
@@ -287,11 +610,8 @@ private fun hasAudioPermission(context: Context): Boolean =
 private fun loadSongs(context: Context): List<LocalSong> {
     val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.ALBUM,
-        MediaStore.Audio.Media.DURATION
+        MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
+        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION
     )
     val result = mutableListOf<LocalSong>()
     context.contentResolver.query(
@@ -305,14 +625,9 @@ private fun loadSongs(context: Context): List<LocalSong> {
         val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         while (cursor.moveToNext()) {
             val id = cursor.getLong(idCol)
-            result += LocalSong(
-                id,
-                cursor.getString(titleCol) ?: "Faixa sem título",
-                cursor.getString(artistCol) ?: "",
-                cursor.getString(albumCol) ?: "",
-                cursor.getLong(durationCol),
-                ContentUris.withAppendedId(collection, id)
-            )
+            result += LocalSong(id, cursor.getString(titleCol) ?: "Faixa sem título",
+                cursor.getString(artistCol) ?: "", cursor.getString(albumCol) ?: "",
+                cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id))
         }
     }
     return result
