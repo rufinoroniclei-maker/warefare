@@ -33,6 +33,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +102,9 @@ private fun BlackWaveApp(context: Context, player: Player?) {
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var songToAdd by remember { mutableStateOf<LocalSong?>(null) }
+    var libraryMode by remember { mutableStateOf("Músicas") }
+    var selectedArtist by remember { mutableStateOf<String?>(null) }
+    var selectedAlbumKey by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -159,9 +164,54 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                 Spacer(Modifier.height(14.dp))
                 when (page) {
                     "Músicas" -> {
-                        Text("SUA BIBLIOTECA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("${songs.size} músicas encontradas", color = Muted, fontSize = 12.sp)
+                        val artistGroups = songs.groupBy { artistLabel(it.artist) }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                        val albumGroups = songs.groupBy { albumKey(it) }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                        val visibleSongs = when (libraryMode) {
+                            "Artistas" -> selectedArtist?.let { artist -> songs.filter { artistLabel(it.artist) == artist } }.orEmpty()
+                            "Álbuns" -> selectedAlbumKey?.let { key -> songs.filter { albumKey(it) == key } }.orEmpty()
+                            else -> songs
+                        }
+                        val groupSelected = (libraryMode == "Artistas" && selectedArtist != null) ||
+                            (libraryMode == "Álbuns" && selectedAlbumKey != null)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("SUA BIBLIOTECA", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text(songs.size.toString() + " músicas • " + artistGroups.size + " artistas • " + albumGroups.size + " álbuns", color = Muted, fontSize = 12.sp)
+                            }
+                            if (groupSelected) {
+                                TextButton(onClick = { selectedArtist = null; selectedAlbumKey = null }) {
+                                    Icon(Icons.Default.ArrowBack, null, tint = Purple)
+                                    Text("Voltar", color = Purple)
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Músicas", "Artistas", "Álbuns").forEach { mode ->
+                                FilterChip(
+                                    selected = libraryMode == mode,
+                                    onClick = {
+                                        libraryMode = mode
+                                        selectedArtist = null
+                                        selectedAlbumKey = null
+                                    },
+                                    label = { Text(mode, fontSize = 11.sp) },
+                                    leadingIcon = {
+                                        Icon(when (mode) {
+                                            "Artistas" -> Icons.Default.Person
+                                            "Álbuns" -> Icons.Default.Album
+                                            else -> Icons.Default.MusicNote
+                                        }, null, modifier = Modifier.size(16.dp))
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFF29292E),
+                                        selectedLabelColor = Color.White,
+                                        selectedLeadingIconColor = Purple
+                                    )
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         if (!permissionGranted) {
                             EmptyMessage("Acesse suas músicas", "Permita que o BlackWave leia os áudios do aparelho.") {
                                 permissionLauncher.launch(audioPermission())
@@ -170,14 +220,61 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                         } else if (songs.isEmpty()) {
                             EmptyMessage("Nenhuma música encontrada", "Adicione arquivos de áudio ao dispositivo.")
                             Spacer(Modifier.weight(1f))
-                        } else {
+                        } else if (libraryMode == "Artistas" && selectedArtist == null) {
                             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
-                                itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-                                    SongRow(song, onPlay = { playSongs(player, songs, index) }, onAdd = { songToAdd = song })
+                                items(artistGroups.keys.toList(), key = { it }) { artist ->
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp))
+                                            .background(Panel).clickable { selectedArtist = artist }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF29292E)), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Person, null, tint = Purple)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(artist, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text((artistGroups[artist]?.size ?: 0).toString() + " faixas", color = Muted, fontSize = 11.sp)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                                    }
+                                }
+                            }
+                        } else if (libraryMode == "Álbuns" && selectedAlbumKey == null) {
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+                                items(albumGroups.keys.toList(), key = { it }) { key ->
+                                    val albumSongs = albumGroups[key].orEmpty()
+                                    val first = albumSongs.firstOrNull()
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(14.dp))
+                                            .background(Panel).clickable { selectedAlbumKey = key }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF29292E)), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Album, null, tint = Purple)
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(first?.let { albumLabel(it.album) } ?: "Álbum desconhecido", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text((first?.let { artistLabel(it.artist) } ?: "Artista desconhecido") + " • " + albumSongs.size + " faixas", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+                                    }
+                                }
+                            }
+                        } else {
+                            if (groupSelected) {
+                                val groupTitle = selectedArtist ?: visibleSongs.firstOrNull()?.let { albumLabel(it.album) }.orEmpty()
+                                Text(groupTitle, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                                    modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(visibleSongs.size.toString() + " faixas", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(bottom = 4.dp))
+                            }
+                            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {
+                                itemsIndexed(visibleSongs, key = { _, song -> song.id }) { index, song ->
+                                    SongRow(song, onPlay = { playSongs(player, visibleSongs, index) }, onAdd = { songToAdd = song })
                                 }
                             }
                         }
-                    }
                     "Playlists" -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -293,9 +390,11 @@ private fun BlackWaveApp(context: Context, player: Player?) {
 @Composable
 private fun Header() {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(Purple), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.GraphicEq, null, tint = Black, modifier = Modifier.size(27.dp))
-        }
+        Image(
+            painter = painterResource(R.drawable.ic_blackwave_launcher),
+            contentDescription = "Ícone BlackWave Music",
+            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+        )
         Spacer(Modifier.width(12.dp))
         Column {
             Text("BLACKWAVE", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
@@ -717,13 +816,23 @@ private fun loadSongs(context: Context): List<LocalSong> {
         val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         while (cursor.moveToNext()) {
             val id = cursor.getLong(idCol)
-            result += LocalSong(id, cursor.getString(titleCol) ?: "Faixa sem título",
-                cursor.getString(artistCol) ?: "", cursor.getString(albumCol) ?: "",
+            result += LocalSong(id, cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Faixa sem título",
+                cursor.getString(artistCol).orEmpty().takeUnless { it.equals("<unknown>", true) } ?: "",
+                cursor.getString(albumCol).orEmpty().takeUnless { it.equals("<unknown>", true) } ?: "",
                 cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id))
         }
     }
     return result
 }
+
+private fun artistLabel(value: String): String =
+    value.trim().takeIf { it.isNotEmpty() && !it.equals("<unknown>", true) } ?: "Artista desconhecido"
+
+private fun albumLabel(value: String): String =
+    value.trim().takeIf { it.isNotEmpty() && !it.equals("<unknown>", true) } ?: "Álbum desconhecido"
+
+private fun albumKey(song: LocalSong): String =
+    artistLabel(song.artist).lowercase(Locale.ROOT) + "::" + albumLabel(song.album).lowercase(Locale.ROOT)
 
 private fun formatTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
