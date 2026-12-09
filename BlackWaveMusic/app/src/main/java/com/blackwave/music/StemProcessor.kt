@@ -82,34 +82,40 @@ object StemProcessor {
 
     fun cancel() = NativeEngine.cancel()
 
-    fun exportOutputs(context: Context, directory: File): Int {
-        val files = directory.listFiles()?.filter { it.extension.equals("wav", true) } ?: return 0
-        var exported = 0
-        files.forEach { file ->
+    fun exportOutputs(context: Context, directory: File, song: LocalSong): List<StemTrack> {
+        val files = directory.listFiles()?.filter { it.extension.equals("wav", true) } ?: return emptyList()
+        val folder = safeFolderName("${song.title} - ${song.artist.ifBlank { "Artista desconhecido" }}")
+        val tracks = mutableListOf<StemTrack>()
+        files.sortedBy { it.name }.forEach { file ->
+            val displayName = "BlackWave - ${safeFileName(song.title)} - ${file.nameWithoutExtension}.wav"
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "BlackWave - ${file.nameWithoutExtension} - ${System.currentTimeMillis()}.wav")
+                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
                 put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BlackWave Stems")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BlackWave Stems/" + folder)
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-            if (uri != null) {
-                try {
-                    context.contentResolver.openOutputStream(uri)?.use { output ->
-                        FileInputStream(file).use { input -> input.copyTo(output) }
-                    } ?: error("Não foi possível gravar o arquivo exportado.")
-                    values.clear()
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    context.contentResolver.update(uri, values, null, null)
-                    exported++
-                } catch (error: Exception) {
-                    context.contentResolver.delete(uri, null, null)
-                    throw error
-                }
+                ?: error("Não foi possível criar o arquivo exportado: $displayName")
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    FileInputStream(file).use { input -> input.copyTo(output) }
+                } ?: error("Não foi possível gravar o arquivo exportado.")
+                val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                context.contentResolver.update(uri, published, null, null)
+                tracks += StemTrack(file.nameWithoutExtension, uri)
+            } catch (error: Exception) {
+                context.contentResolver.delete(uri, null, null)
+                throw error
             }
         }
-        return exported
+        return tracks
     }
+
+    private fun safeFolderName(value: String): String =
+        value.replace(Regex("[\\\\/:*?\\"<>|]"), "_").trim().take(70).ifBlank { "Separação" }
+
+    private fun safeFileName(value: String): String =
+        value.replace(Regex("[\\\\/:*?\\"<>|]"), "_").trim().take(45).ifBlank { "Música" }
 
 
     private fun downloadModel(target: File, progress: (Float) -> Unit) {
