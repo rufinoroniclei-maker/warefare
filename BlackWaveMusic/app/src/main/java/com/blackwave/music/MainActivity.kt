@@ -18,6 +18,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -222,8 +224,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                         Spacer(Modifier.weight(1f))
                     }
                     else -> {
-                        StemStudioPage(context, songs, player)
-                        Spacer(Modifier.weight(1f))
+                        StemStudioPage(context, songs, player, Modifier.weight(1f))
                     }
                 }
             }
@@ -470,7 +471,7 @@ private fun EqualizerPage() {
 }
 
 @Composable
-private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Player?) {
+private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Player?, modifier: Modifier = Modifier) {
     var selectedSong by remember(songs) { mutableStateOf(songs.firstOrNull()) }
     var menuExpanded by remember { mutableStateOf(false) }
     var processing by remember { mutableStateOf(false) }
@@ -482,7 +483,7 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(16.dp)) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).clip(RoundedCornerShape(18.dp)).background(Panel).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.AutoFixHigh, null, tint = Purple, modifier = Modifier.size(29.dp))
