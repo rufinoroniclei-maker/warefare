@@ -189,6 +189,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("Músicas", "Artistas", "Álbuns").forEach { mode ->
                                 FilterChip(
+                                    modifier = Modifier.weight(1f),
                                     selected = libraryMode == mode,
                                     onClick = {
                                         libraryMode = mode
