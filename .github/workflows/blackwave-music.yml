@@ -21,7 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch offline Demucs engine
-        run: git clone --recursive https://github.com/jPaauwe/demucs-android BlackWaveMusic/third_party/demucs-android
+        run: |
+          git clone https://github.com/jPaauwe/demucs-android BlackWaveMusic/third_party/demucs-android
+          git -C BlackWaveMusic/third_party/demucs-android checkout f4bc42b6c209beea2aa4a04d37c75cd06b0c90d2
+          git -C BlackWaveMusic/third_party/demucs-android submodule update --init --recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
