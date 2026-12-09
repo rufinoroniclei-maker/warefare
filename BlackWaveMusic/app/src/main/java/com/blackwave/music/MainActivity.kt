@@ -723,10 +723,11 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
                         val result = StemProcessor.separate(context, song.uri, fastMode) { fraction, stage ->
                             mainHandler.post { progress = fraction.coerceIn(0f, 1f); status = stage }
                         }
+                        status = "Convertendo faixas para MP3 320 kbps…"
                         val exportedTracks = withContext(Dispatchers.IO) {
                             StemProcessor.exportOutputs(context, result.directory, song)
                         }
-                        check(exportedTracks.isNotEmpty()) { "A separação terminou, mas nenhum WAV foi exportado." }
+                        check(exportedTracks.isNotEmpty()) { "A separação terminou, mas nenhum MP3 foi exportado." }
                         val record = StemSeparation(
                             id = java.util.UUID.randomUUID().toString(),
                             title = song.title,
@@ -742,7 +743,7 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
                             ?: exportedTracks.firstOrNull { it.name.equals("instrumental", true) }
                             ?: exportedTracks.first()
                         playStemTrack(player, firstToPlay, song.title, song.artist)
-                        status = "${exportedTracks.size} faixas salvas. Reprodução automática: ${stemLabel(firstToPlay.name)}."
+                        status = "${exportedTracks.size} faixas MP3 (320 kbps) salvas. Reprodução automática: ${stemLabel(firstToPlay.name)}."
                         progress = 1f
                     } catch (error: Throwable) {
                         errorMessage = error.message ?: "Falha durante a separação."
