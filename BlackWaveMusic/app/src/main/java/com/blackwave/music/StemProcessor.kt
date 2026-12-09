@@ -86,26 +86,33 @@ object StemProcessor {
         val files = directory.listFiles()?.filter { it.extension.equals("wav", true) } ?: return emptyList()
         val folder = safeFolderName("${song.title} - ${song.artist.ifBlank { "Artista desconhecido" }}")
         val tracks = mutableListOf<StemTrack>()
-        files.sortedBy { it.name }.forEach { file ->
-            val displayName = "BlackWave - ${safeFileName(song.title)} - ${file.nameWithoutExtension}.wav"
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                put(MediaStore.MediaColumns.MIME_TYPE, "audio/wav")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BlackWave Stems/" + folder)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-                ?: error("Não foi possível criar o arquivo exportado: $displayName")
+        files.sortedBy { it.name }.forEach { wavFile ->
+            val mp3File = File(context.cacheDir, "blackwave-${System.nanoTime()}.mp3")
             try {
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    FileInputStream(file).use { input -> input.copyTo(output) }
-                } ?: error("Não foi possível gravar o arquivo exportado.")
-                val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                context.contentResolver.update(uri, published, null, null)
-                tracks += StemTrack(file.nameWithoutExtension, uri)
-            } catch (error: Exception) {
-                context.contentResolver.delete(uri, null, null)
-                throw error
+                Mp3Encoder.encodeWavToMp3(wavFile, mp3File, 320)
+                val displayName = "BlackWave - ${safeFileName(song.title)} - ${wavFile.nameWithoutExtension}.mp3"
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/BlackWave Stems/" + folder)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Não foi possível criar o arquivo exportado: $displayName")
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        FileInputStream(mp3File).use { input -> input.copyTo(output) }
+                    } ?: error("Não foi possível gravar o arquivo MP3 exportado.")
+                    val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    context.contentResolver.update(uri, published, null, null)
+                    tracks += StemTrack(wavFile.nameWithoutExtension, uri)
+                    wavFile.delete()
+                } catch (error: Exception) {
+                    context.contentResolver.delete(uri, null, null)
+                    throw error
+                }
+            } finally {
+                mp3File.delete()
             }
         }
         return tracks
