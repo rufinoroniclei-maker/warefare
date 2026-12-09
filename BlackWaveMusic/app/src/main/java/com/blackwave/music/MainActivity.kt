@@ -636,7 +636,8 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
     var progress by remember { mutableFloatStateOf(0f) }
     var status by remember { mutableStateOf("O modelo será baixado uma vez e ficará salvo no aparelho.") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var resultDirectory by remember { mutableStateOf<java.io.File?>(null) }
+    var resultTracks by remember { mutableStateOf(emptyList<StemTrack>()) }
+    var savedSeparations by remember { mutableStateOf(StemLibrary.load(context)) }
     var computeInfo by remember { mutableStateOf("") }
     var fastMode by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
@@ -666,7 +667,7 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 songs.forEach { song ->
                     DropdownMenuItem(text = { Text(song.title, maxLines = 1) }, onClick = {
-                        selectedSong = song; menuExpanded = false; resultDirectory = null; errorMessage = null
+                        selectedSong = song; menuExpanded = false; resultTracks = emptyList(); errorMessage = null
                     })
                 }
             }
@@ -717,15 +718,31 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
             onClick = {
                 val song = selectedSong ?: return@Button
                 scope.launch {
-                    processing = true; progress = 0f; errorMessage = null; resultDirectory = null
+                    processing = true; progress = 0f; errorMessage = null; resultTracks = emptyList()
                     try {
                         val result = StemProcessor.separate(context, song.uri, fastMode) { fraction, stage ->
                             mainHandler.post { progress = fraction.coerceIn(0f, 1f); status = stage }
                         }
-                        val count = withContext(Dispatchers.IO) { StemProcessor.exportOutputs(context, result.directory) }
-                        resultDirectory = result.directory
+                        val exportedTracks = withContext(Dispatchers.IO) {
+                            StemProcessor.exportOutputs(context, result.directory, song)
+                        }
+                        check(exportedTracks.isNotEmpty()) { "A separação terminou, mas nenhum WAV foi exportado." }
+                        val record = StemSeparation(
+                            id = java.util.UUID.randomUUID().toString(),
+                            title = song.title,
+                            artist = song.artist.ifBlank { "Artista desconhecido" },
+                            createdAt = System.currentTimeMillis(),
+                            tracks = exportedTracks
+                        )
+                        StemLibrary.add(context, record)
+                        resultTracks = exportedTracks
+                        savedSeparations = StemLibrary.load(context)
                         computeInfo = result.computeInfo
-                        status = "$count arquivos WAV salvos em Música/BlackWave Stems."
+                        val firstToPlay = exportedTracks.firstOrNull { it.name.equals("vocals", true) }
+                            ?: exportedTracks.firstOrNull { it.name.equals("instrumental", true) }
+                            ?: exportedTracks.first()
+                        playStemTrack(player, firstToPlay, song.title, song.artist)
+                        status = "${exportedTracks.size} faixas salvas. Reprodução automática: ${stemLabel(firstToPlay.name)}."
                         progress = 1f
                     } catch (error: Throwable) {
                         errorMessage = error.message ?: "Falha durante a separação."
@@ -745,19 +762,64 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
             Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         } else Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         errorMessage?.let { Text(it, color = Color(0xFFFF8585), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)) }
-        resultDirectory?.let { directory ->
+        if (resultTracks.isNotEmpty()) {
             Spacer(Modifier.height(10.dp)); Divider(color = Color(0xFF3B3B41))
             Text("FAIXAS GERADAS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
-            directory.listFiles()?.filter { it.extension == "wav" }?.sortedBy { it.name }?.forEach { file ->
+            resultTracks.forEach { track ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(file.nameWithoutExtension.replaceFirstChar { it.uppercase() }, color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = {
-                        player?.setMediaItem(MediaItem.fromUri(Uri.fromFile(file))); player?.prepare(); player?.play()
-                    }, enabled = player != null) { Icon(Icons.Default.PlayArrow, "Reproduzir ${file.name}", tint = Purple) }
+                    Text(stemLabel(track.name), color = Color.White, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { playStemTrack(player, track, selectedSong?.title ?: "Música", selectedSong?.artist.orEmpty()) },
+                        enabled = player != null) { Icon(Icons.Default.PlayArrow, "Reproduzir ${stemLabel(track.name)}", tint = Purple) }
                 }
             }
             if (computeInfo.isNotBlank()) Text(computeInfo, color = Muted, fontSize = 9.sp)
+        }
+
+        Spacer(Modifier.height(12.dp)); Divider(color = Color(0xFF3B3B41))
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MINHAS SEPARAÇÕES", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("Histórico salvo neste aparelho", color = Muted, fontSize = 10.sp)
+            }
+            TextButton(onClick = { savedSeparations = StemLibrary.load(context) }) {
+                Icon(Icons.Default.Refresh, null, tint = Purple)
+                Text("Atualizar", color = Purple)
+            }
+        }
+        if (savedSeparations.isEmpty()) {
+            Text("Suas separações aparecerão aqui após o primeiro processamento.", color = Muted, fontSize = 11.sp)
+        } else {
+            savedSeparations.forEach { separation ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 7.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF201D26)).padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(separation.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(separation.artist + " • " + java.text.DateFormat.getDateTimeInstance(
+                                java.text.DateFormat.SHORT, java.text.DateFormat.SHORT
+                            ).format(java.util.Date(separation.createdAt)), color = Muted, fontSize = 9.sp)
+                        }
+                        IconButton(onClick = {
+                            StemLibrary.remove(context, separation.id)
+                            savedSeparations = StemLibrary.load(context)
+                        }) { Icon(Icons.Default.DeleteOutline, "Remover do histórico", tint = Muted) }
+                    }
+                    separation.tracks.forEach { track ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.GraphicEq, null, tint = Muted, modifier = Modifier.size(16.dp))
+                            Text(stemLabel(track.name), color = Color.White, fontSize = 11.sp,
+                                modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            IconButton(onClick = {
+                                playStemTrack(player, track, separation.title, separation.artist)
+                            }, enabled = player != null) {
+                                Icon(Icons.Default.PlayArrow, "Reproduzir ${stemLabel(track.name)}", tint = Purple)
+                            }
+                        }
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -765,6 +827,28 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
             color = Muted, fontSize = 10.sp
         )
     }
+}
+
+
+private fun stemLabel(name: String): String = when (name.lowercase()) {
+    "vocals", "vocal" -> "Vocal"
+    "drums", "bateria" -> "Bateria"
+    "bass", "baixo" -> "Baixo"
+    "guitar", "guitarra" -> "Guitarra"
+    "piano" -> "Piano"
+    "other", "outros" -> "Outros instrumentos"
+    "instrumental" -> "Instrumental"
+    else -> name.replaceFirstChar { it.uppercase() }
+}
+
+private fun playStemTrack(player: Player?, track: StemTrack, title: String, artist: String) {
+    val metadata = MediaMetadata.Builder()
+        .setTitle("${title} • ${stemLabel(track.name)}")
+        .setArtist(artist)
+        .build()
+    player?.setMediaItem(MediaItem.Builder().setUri(track.uri).setMediaMetadata(metadata).build())
+    player?.prepare()
+    player?.play()
 }
 
 @Composable
