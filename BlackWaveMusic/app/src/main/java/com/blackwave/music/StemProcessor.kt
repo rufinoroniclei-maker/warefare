@@ -2,6 +2,7 @@ package com.blackwave.music
 
 import android.content.Context
 import android.media.MediaCodec
+import android.media.AudioFormat
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.content.ContentValues
@@ -146,7 +147,7 @@ object StemProcessor {
         val codec = MediaCodec.createDecoderByType(mime)
         var sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         var channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-        var pcmEncoding = 2
+        var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
         var inputDone = false
         var outputDone = false
         codec.configure(inputFormat, null, null, 0)
@@ -198,14 +199,14 @@ object StemProcessor {
     }
 
     private fun writeFloatPcm(input: ByteBuffer, encoding: Int, out: FileOutputStream) {
-        val width = when (encoding) { 4, 22 -> 4; 21 -> 3; 3 -> 1; else -> 2 }
+        val width = when (encoding) { AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_32BIT -> 4; AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3; AudioFormat.ENCODING_PCM_8BIT -> 1; else -> 2 }
         val count = input.remaining() / width
         val converted = ByteBuffer.allocate(count * 4).order(ByteOrder.LITTLE_ENDIAN)
         repeat(count) {
             val sample = when (encoding) {
-                4 -> input.float
-                22 -> (input.int.toDouble() / 2147483648.0).toFloat()
-                21 -> {
+                AudioFormat.ENCODING_PCM_FLOAT -> input.float
+                AudioFormat.ENCODING_PCM_32BIT -> (input.int.toDouble() / 2147483648.0).toFloat()
+                AudioFormat.ENCODING_PCM_24BIT_PACKED -> {
                     val b0 = input.get().toInt() and 255
                     val b1 = input.get().toInt() and 255
                     val b2 = input.get().toInt()
@@ -213,7 +214,7 @@ object StemProcessor {
                     if (value and 0x800000 != 0) value = value or -0x1000000
                     (value.toDouble() / 8388608.0).toFloat()
                 }
-                3 -> ((input.get().toInt() and 255) - 128) / 128f
+                AudioFormat.ENCODING_PCM_8BIT -> ((input.get().toInt() and 255) - 128) / 128f
                 else -> input.short / 32768f
             }
             converted.putFloat(sample.coerceIn(-1f, 1f))
