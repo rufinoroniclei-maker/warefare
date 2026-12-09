@@ -2,6 +2,10 @@ package com.blackwave.music
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -79,6 +83,7 @@ data class LocalSong(
     val artist: String,
     val album: String,
     val duration: Long,
+    val albumId: Long,
     val uri: Uri
 )
 
@@ -448,7 +453,7 @@ private fun NavigationTabs(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun AlbumArtwork(song: LocalSong, modifier: Modifier = Modifier) {
+private fun AlbumArtwork(context: Context, song: LocalSong, modifier: Modifier = Modifier) {
     var artwork by remember(song.uri) { mutableStateOf(AlbumArtworkCache.get(song.uri.toString())) }
 
     LaunchedEffect(song.uri) {
@@ -457,9 +462,15 @@ private fun AlbumArtwork(song: LocalSong, modifier: Modifier = Modifier) {
                 runCatching {
                     val retriever = MediaMetadataRetriever()
                     try {
-                        retriever.setDataSource(song.uri.toString(), emptyMap())
+                        retriever.setDataSource(context, song.uri)
                         val bytes = retriever.embeddedPicture
-                        if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                        val embedded = if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                        embedded ?: runCatching {
+                            if (song.albumId <= 0L) null else {
+                                val artUri = Uri.parse("content://media/external/audio/albumart/${song.albumId}")
+                                context.contentResolver.openInputStream(artUri)?.use { BitmapFactory.decodeStream(it) }
+                            }
+                        }.getOrNull()
                     } finally {
                         retriever.release()
                     }
@@ -501,7 +512,7 @@ private fun SongRow(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPlay() }.padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AlbumArtwork(song, Modifier.size(48.dp))
+        AlbumArtwork(context, song, Modifier.size(48.dp))
 
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -823,6 +834,43 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
             }
         }
         Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = {
+                    val treeUri = android.provider.DocumentsContract.buildTreeDocumentUri(
+                        "com.android.externalstorage.documents", "primary:Music/BlackWave Stems"
+                    )
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, treeUri)
+                    }
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        Toast.makeText(context, "Não foi possível abrir o seletor de pastas.", Toast.LENGTH_LONG).show()
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+            ) {
+                Icon(Icons.Default.FolderOpen, null, tint = Purple)
+                Spacer(Modifier.width(5.dp))
+                Text("Local das separações", fontSize = 11.sp)
+            }
+            OutlinedButton(
+                onClick = {
+                    val path = "Armazenamento interno/Music/BlackWave Stems"
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Caminho das separações", path))
+                    Toast.makeText(context, "Caminho copiado: $path", Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+            ) {
+                Icon(Icons.Default.ContentCopy, null, tint = Purple)
+                Spacer(Modifier.width(5.dp))
+                Text("Copiar caminho", fontSize = 11.sp)
+            }
+        }
+        Text("Os MP3 são salvos em Music/BlackWave Stems, dentro de uma pasta por música.", color = Muted, fontSize = 10.sp)
+        Spacer(Modifier.height(8.dp))
         Text(
             "O primeiro uso baixa o modelo verificado (aprox. 55 MB). Depois, a separação é local e não envia a música para servidores. Recomendado: aparelho ARM64 com 6 GB ou mais de RAM; o processamento pode aquecer o celular e consumir bastante memória.",
             color = Muted, fontSize = 10.sp
@@ -968,7 +1016,8 @@ private fun loadSongs(context: Context): List<LocalSong> {
     val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val projection = arrayOf(
         MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION
+        MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION,
+        MediaStore.Audio.Media.ALBUM_ID
     )
     val result = mutableListOf<LocalSong>()
     context.contentResolver.query(
@@ -980,12 +1029,13 @@ private fun loadSongs(context: Context): List<LocalSong> {
         val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
         val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+        val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
         while (cursor.moveToNext()) {
             val id = cursor.getLong(idCol)
             result += LocalSong(id, cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: "Faixa sem título",
                 cursor.getString(artistCol).orEmpty().takeUnless { it.equals("<unknown>", true) } ?: "",
                 cursor.getString(albumCol).orEmpty().takeUnless { it.equals("<unknown>", true) } ?: "",
-                cursor.getLong(durationCol), ContentUris.withAppendedId(collection, id))
+                cursor.getLong(durationCol), cursor.getLong(albumIdCol), ContentUris.withAppendedId(collection, id))
         }
     }
     return result
