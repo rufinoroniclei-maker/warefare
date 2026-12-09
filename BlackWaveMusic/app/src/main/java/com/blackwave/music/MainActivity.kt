@@ -5,6 +5,10 @@ import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.util.LruCache
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -33,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +62,16 @@ private val Black = Color(0xFF050407)
 private val Panel = Color(0xFF15121B)
 private val Purple = Color(0xFFE8E8EC)
 private val Muted = Color(0xFF9A93A5)
+
+private object AlbumArtworkCache {
+    private val cache = LruCache<String, Bitmap>(24)
+
+    fun get(key: String): Bitmap? = cache.get(key)
+
+    fun put(key: String, bitmap: Bitmap) {
+        cache.put(key, bitmap)
+    }
+}
 
 data class LocalSong(
     val id: Long,
@@ -432,6 +448,48 @@ private fun NavigationTabs(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
+private fun AlbumArtwork(song: LocalSong, modifier: Modifier = Modifier) {
+    var artwork by remember(song.uri) { mutableStateOf(AlbumArtworkCache.get(song.uri.toString())) }
+
+    LaunchedEffect(song.uri) {
+        if (artwork == null) {
+            val decoded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(song.uri.toString(), emptyMap())
+                        val bytes = retriever.embeddedPicture
+                        if (bytes != null) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                    } finally {
+                        retriever.release()
+                    }
+                }.getOrNull()
+            }
+            if (decoded != null) {
+                AlbumArtworkCache.put(song.uri.toString(), decoded)
+                artwork = decoded
+            }
+        }
+    }
+
+    Box(
+        modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF29292E)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork!!.asImageBitmap(),
+                contentDescription = "Capa do álbum ${song.album}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Icon(Icons.Default.Album, null, tint = Purple, modifier = Modifier.size(25.dp))
+        }
+    }
+}
+
+@Composable
 private fun SongRow(
     song: LocalSong,
     onPlay: () -> Unit,
@@ -443,9 +501,8 @@ private fun SongRow(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPlay() }.padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Panel), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.MusicNote, null, tint = Purple)
-        }
+        AlbumArtwork(song, Modifier.size(48.dp))
+
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(song.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 13.sp)
