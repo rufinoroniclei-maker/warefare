@@ -275,6 +275,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                                 }
                             }
                         }
+                    }
                     "Playlists" -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -579,6 +580,7 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var resultDirectory by remember { mutableStateOf<java.io.File?>(null) }
     var computeInfo by remember { mutableStateOf("") }
+    var fastMode by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
@@ -611,7 +613,28 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
+        Text("DESEMPENHO", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = fastMode,
+                onClick = { fastMode = true },
+                label = { Text("Rápido") },
+                leadingIcon = { Icon(Icons.Default.Bolt, null, modifier = Modifier.size(16.dp)) }
+            )
+            FilterChip(
+                selected = !fastMode,
+                onClick = { fastMode = false },
+                label = { Text("Econômico") },
+                leadingIcon = { Icon(Icons.Default.Memory, null, modifier = Modifier.size(16.dp)) }
+            )
+        }
+        Text(
+            if (fastMode) "Usa mais segmentos em paralelo quando há memória livre suficiente; pode aquecer mais."
+            else "Processa um segmento por vez para reduzir o pico de memória e o aquecimento.",
+            color = Muted, fontSize = 10.sp
+        )
+        Spacer(Modifier.height(8.dp))
         Text("SAÍDAS", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         listOf(
             "Vocal" to "Voz principal e backing vocals",
@@ -638,7 +661,7 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
                 scope.launch {
                     processing = true; progress = 0f; errorMessage = null; resultDirectory = null
                     try {
-                        val result = StemProcessor.separate(context, song.uri) { fraction, stage ->
+                        val result = StemProcessor.separate(context, song.uri, fastMode) { fraction, stage ->
                             mainHandler.post { progress = fraction.coerceIn(0f, 1f); status = stage }
                         }
                         val count = withContext(Dispatchers.IO) { StemProcessor.exportOutputs(context, result.directory) }
