@@ -476,10 +476,11 @@ private fun StemStudioPage() {
         Spacer(Modifier.height(16.dp))
         listOf(
             "Vocal" to "Voz principal e backing vocals",
-            "Instrumental" to "Acompanhamento sem voz",
-            "Bateria" to "Percussão e bateria",
-            "Baixo" to "Linha de baixo",
-            "Outros instrumentos" to "Guitarras, teclados e demais fontes"
+            "Instrumental" to "Mixagem reconstruída sem vocal",
+            "Bateria" to "Percussão e bateria isoladas",
+            "Baixo" to "Linha de baixo isolada",
+            "Guitarra" to "Guitarras isoladas por modelo especializado",
+            "Outros instrumentos" to "Teclados, metais e demais fontes"
         ).forEach { (name, description) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.GraphicEq, null, tint = Purple)
@@ -495,7 +496,7 @@ private fun StemStudioPage() {
         Spacer(Modifier.height(12.dp))
         Text("Motor de IA pendente de integração", color = Purple, fontWeight = FontWeight.Bold)
         Text(
-            "A interface e os destinos dos stems estão preparados, mas a separação real ainda não foi ativada. Ela depende de incorporar um modelo de IA compatível (com vários GB em alguns casos) ou de um serviço de processamento. Não vou simular uma separação que ainda não acontece.",
+            "A interface apresenta seis saídas planejadas. A separação real ainda depende da integração dos modelos offline: o conjunto-base separa vocal, bateria, baixo e outros; a guitarra exige um modelo/estágio especializado adicional. O instrumental será reconstruído sem vocal. Nenhuma separação é simulada nesta tela.",
             color = Muted, fontSize = 11.sp
         )
     }
