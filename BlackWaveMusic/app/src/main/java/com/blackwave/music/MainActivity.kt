@@ -52,7 +52,7 @@ import java.util.Locale
 
 private val Black = Color(0xFF050407)
 private val Panel = Color(0xFF15121B)
-private val Purple = Color(0xFFB45CFF)
+private val Purple = Color(0xFFE8E8EC)
 private val Muted = Color(0xFF9A93A5)
 
 data class LocalSong(
@@ -202,7 +202,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                                             .background(Panel).clickable { openedPlaylistId = playlist.id }.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF29292E)), contentAlignment = Alignment.Center) {
                                             Icon(Icons.Default.QueueMusic, null, tint = Purple)
                                         }
                                         Spacer(Modifier.width(12.dp))
@@ -318,7 +318,7 @@ private fun NavigationTabs(selected: String, onSelect: (String) -> Unit) {
             }
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                    .background(if (selected == label) Color(0xFF2B1738) else Panel)
+                    .background(if (selected == label) Color(0xFF29292E) else Panel)
                     .clickable { onSelect(label) }.padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -411,7 +411,7 @@ private fun EqualizerPage() {
             Switch(checked = enabled, onCheckedChange = {
                 enabled = it
                 AudioEffects.setEnabled(it)
-            }, enabled = available, colors = SwitchDefaults.colors(checkedThumbColor = Purple, checkedTrackColor = Color(0xFF56306F)))
+            }, enabled = available, colors = SwitchDefaults.colors(checkedThumbColor = Purple, checkedTrackColor = Color(0xFF68686F)))
         }
         if (!available) {
             Text("Inicie uma música para ativar os controles do equalizador.", color = Muted, fontSize = 12.sp)
@@ -485,7 +485,7 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).clip(RoundedCornerShape(18.dp)).background(Panel).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color(0xFF29292E)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.AutoFixHigh, null, tint = Purple, modifier = Modifier.size(29.dp))
             }
             Spacer(Modifier.width(12.dp))
@@ -554,19 +554,19 @@ private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Pla
             },
             enabled = selectedSong != null && !processing,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Purple, disabledContainerColor = Color(0xFF493B52))
+            colors = ButtonDefaults.buttonColors(containerColor = Purple, disabledContainerColor = Color(0xFF55555B))
         ) {
             Icon(Icons.Default.AutoFixHigh, null, tint = Black); Spacer(Modifier.width(8.dp))
             Text(if (processing) "Processando…" else "Separar música", color = Black, fontWeight = FontWeight.Bold)
         }
         if (processing || progress > 0f) {
             Spacer(Modifier.height(10.dp))
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Purple, trackColor = Color(0xFF44394D))
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Purple, trackColor = Color(0xFF45454B))
             Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         } else Text(status, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
         errorMessage?.let { Text(it, color = Color(0xFFFF8585), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp)) }
         resultDirectory?.let { directory ->
-            Spacer(Modifier.height(10.dp)); Divider(color = Color(0xFF342B3D))
+            Spacer(Modifier.height(10.dp)); Divider(color = Color(0xFF3B3B41))
             Text("FAIXAS GERADAS", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp, bottom = 5.dp))
             directory.listFiles()?.filter { it.extension == "wav" }?.sortedBy { it.name }?.forEach { file ->
@@ -626,7 +626,7 @@ private fun PlayerPanel(player: Player?) {
 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF2B1738)), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF29292E)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Album, null, tint = Purple, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(10.dp))
@@ -641,7 +641,7 @@ private fun PlayerPanel(player: Player?) {
             onValueChange = { position = it.toLong() },
             onValueChangeFinished = { if (duration > 0) player?.seekTo(position) },
             valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-            colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple, inactiveTrackColor = Color(0xFF44394D))
+            colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple, inactiveTrackColor = Color(0xFF45454B))
         )
         Row {
             Text(formatTime(position), color = Muted, fontSize = 9.sp)
