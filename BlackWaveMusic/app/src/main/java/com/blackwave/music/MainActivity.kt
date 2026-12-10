@@ -555,6 +555,7 @@ private fun EmptyMessage(title: String, message: String, action: (() -> Unit)? =
     }
 }
 
+// The equalizer screen scrolls independently so every control and its description remain reachable.
 @Composable
 private fun EqualizerPage(modifier: Modifier = Modifier) {
     var available by remember { mutableStateOf(AudioEffects.isAvailable()) }
