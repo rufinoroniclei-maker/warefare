@@ -129,7 +129,7 @@ object AudioEffects {
     @Synchronized
     private fun applyEnabledState() {
         runCatching { equalizer?.enabled = effectsEnabled }
-        runCatching { bassBoost?.enabled = effectsEnabled && bassStrength > 0 }
+        runCatching { bassBoost?.enabled = bassStrength > 0 }
         runCatching { virtualizer?.enabled = effectsEnabled && virtualizerStrength > 0 }
         // Keep volume gain independent from the EQ master switch.
         runCatching { loudnessEnhancer?.setTargetGain(outputCompensationMb) }
@@ -141,7 +141,7 @@ object AudioEffects {
     fun setBassStrength(strength: Int) {
         bassStrength = strength.coerceIn(0, 1000)
         runCatching { bassBoost?.setStrength(bassStrength.toShort()) }
-        runCatching { bassBoost?.enabled = effectsEnabled && bassStrength > 0 }
+        runCatching { bassBoost?.enabled = bassStrength > 0 }
         applyBassToEqualizer()
     }
 
