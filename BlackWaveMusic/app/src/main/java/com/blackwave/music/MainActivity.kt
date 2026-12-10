@@ -24,6 +24,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -557,6 +558,7 @@ private fun EqualizerPage() {
     var selectedPreset by remember { mutableIntStateOf(-1) }
     var bass by remember { mutableFloatStateOf(0f) }
     var surround by remember { mutableFloatStateOf(0f) }
+    var compensation by remember { mutableFloatStateOf(1.5f) }
     val range = AudioEffects.bandLevelRange()
     val minLevel = range.first.toFloat()
     val maxLevel = range.second.toFloat()
@@ -577,7 +579,7 @@ private fun EqualizerPage() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("EQUALIZADOR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(if (available) "Efeitos de áudio do Android" else "Aguardando sessão de reprodução", color = Muted, fontSize = 11.sp)
+                Text(if (available) "Ajuste fino do som • sessão ativa" else "Aguardando sessão de reprodução", color = Muted, fontSize = 11.sp)
             }
             Switch(checked = enabled, onCheckedChange = {
                 enabled = it
@@ -603,13 +605,17 @@ private fun EqualizerPage() {
                                     AudioEffects.setEnabled(true)
                                 },
                                 label = { Text(preferred, fontSize = 10.sp) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF3A2050), selectedLabelColor = Color.White)
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF3A3A40),
+                                    selectedLabelColor = Color.White
+                                )
                             )
                         }
                     }
                 }
             }
-            Text("BANDAS", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+            Text("BANDAS DE FREQUÊNCIA", color = Muted, fontSize = 10.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             bandValues.forEachIndexed { index, level ->
                 val frequency = AudioEffects.bandCenterFrequency(index) / 1000f
                 Column {
@@ -623,24 +629,45 @@ private fun EqualizerPage() {
                         onValueChange = { value ->
                             AudioEffects.setBandLevel(index, value.toInt())
                             bandValues = bandValues.toMutableList().also { it[index] = value.toInt() }
+                            selectedPreset = -1
                         },
                         valueRange = minLevel..maxLevel,
                         enabled = enabled,
-                        colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple)
+                        colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
+                            inactiveTrackColor = Color(0xFF45454B))
                     )
                 }
             }
+            Divider(color = Color(0xFF38383E), modifier = Modifier.padding(vertical = 5.dp))
+            Text("COMPENSAÇÃO DE VOLUME", color = Muted, fontSize = 10.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Slider(
+                    modifier = Modifier.weight(1f),
+                    value = compensation,
+                    onValueChange = {
+                        compensation = it
+                        AudioEffects.setOutputCompensation((it * 100).toInt())
+                    },
+                    valueRange = 0f..3f,
+                    enabled = enabled,
+                    colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
+                        inactiveTrackColor = Color(0xFF45454B))
+                )
+                Text("+${"%.1f".format(Locale.US, compensation)} dB", color = Purple, fontSize = 11.sp)
+            }
             Text("GRAVES", color = Muted, fontSize = 10.sp)
             Slider(value = bass, onValueChange = { bass = it; AudioEffects.setBassStrength((it * 1000).toInt()) },
-                valueRange = 0f..1f, enabled = enabled, colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
-            Text("ESPACIAL", color = Muted, fontSize = 10.sp)
+                valueRange = 0f..1f, enabled = enabled,
+                colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
+            Text("ÁUDIO ESPACIAL", color = Muted, fontSize = 10.sp)
             Slider(value = surround, onValueChange = { surround = it; AudioEffects.setVirtualizerStrength((it * 1000).toInt()) },
-                valueRange = 0f..1f, enabled = enabled, colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
-            Text("A disponibilidade dos efeitos depende do fabricante e do hardware do aparelho.", color = Muted, fontSize = 10.sp)
+                valueRange = 0f..1f, enabled = enabled,
+                colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
+            Text("A compensação ajuda a recuperar o volume percebido. Se notar distorção, reduza-a. A disponibilidade dos efeitos depende do aparelho.",
+                color = Muted, fontSize = 10.sp)
         }
     }
 }
-
 @Composable
 private fun StemStudioPage(context: Context, songs: List<LocalSong>, player: Player?, modifier: Modifier = Modifier) {
     var selectedSong by remember(songs) { mutableStateOf(songs.firstOrNull()) }
@@ -926,6 +953,12 @@ private fun PlayerPanel(player: Player?) {
                 duration = player?.duration?.coerceAtLeast(0L) ?: 0L
                 position = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
             }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                shuffleEnabled = shuffleModeEnabled
+            }
+            override fun onRepeatModeChanged(repeatModeValue: Int) {
+                repeatMode = repeatModeValue
+            }
         }
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
@@ -939,63 +972,92 @@ private fun PlayerPanel(player: Player?) {
         }
     }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel).padding(13.dp)) {
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xD915121B))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 15.dp, vertical = 13.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF29292E)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Album, null, tint = Purple, modifier = Modifier.size(26.dp))
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Album, null, tint = Purple, modifier = Modifier.size(27.dp))
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-                Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1)
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                Text(artist, color = Muted, fontSize = 11.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Default.GraphicEq, null, tint = Purple)
+            Icon(Icons.Default.GraphicEq, null, tint = Purple, modifier = Modifier.size(22.dp))
         }
         Slider(
             value = if (duration > 0) position.toFloat().coerceIn(0f, duration.toFloat()) else 0f,
             onValueChange = { position = it.toLong() },
             onValueChangeFinished = { if (duration > 0) player?.seekTo(position) },
             valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-            colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple, inactiveTrackColor = Color(0xFF45454B))
+            colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
+                inactiveTrackColor = Color.White.copy(alpha = 0.16f))
         )
         Row {
-            Text(formatTime(position), color = Muted, fontSize = 9.sp)
+            Text(formatTime(position), color = Muted, fontSize = 10.sp)
             Spacer(Modifier.weight(1f))
-            Text(formatTime(duration), color = Muted, fontSize = 9.sp)
+            Text(formatTime(duration), color = Muted, fontSize = 10.sp)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
-                shuffleEnabled = !(player?.shuffleModeEnabled ?: shuffleEnabled)
-                player?.shuffleModeEnabled = shuffleEnabled
-            }) { Icon(Icons.Default.Shuffle, null, tint = if (shuffleEnabled) Purple else Muted) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
+        Spacer(Modifier.height(3.dp))
+        Box(Modifier.fillMaxWidth().height(58.dp), contentAlignment = Alignment.Center) {
+            IconButton(
+                onClick = {
+                    shuffleEnabled = !(player?.shuffleModeEnabled ?: shuffleEnabled)
+                    player?.shuffleModeEnabled = shuffleEnabled
+                },
+                modifier = Modifier.align(Alignment.CenterStart).size(44.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
+            ) {
+                Icon(Icons.Default.Shuffle, "Aleatório",
+                    tint = if (shuffleEnabled) Purple else Muted)
+            }
+            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconButton(onClick = { player?.seekToPreviousMediaItem() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.SkipPrevious, "Faixa anterior", tint = Color.White,
+                        modifier = Modifier.size(31.dp))
+                }
+                IconButton(
+                    onClick = { if (player?.isPlaying == true) player.pause() else player?.play() },
+                    modifier = Modifier.size(58.dp).clip(CircleShape)
+                        .background(Color(0xFFF0F0F2))
+                ) {
+                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (playing) "Pausar" else "Reproduzir", tint = Black,
+                        modifier = Modifier.size(36.dp))
+                }
+                IconButton(onClick = { player?.seekToNextMediaItem() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.SkipNext, "Próxima faixa", tint = Color.White,
+                        modifier = Modifier.size(31.dp))
+                }
+            }
+            IconButton(
+                onClick = {
                     repeatMode = when (player?.repeatMode ?: repeatMode) {
                         Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                         Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                         else -> Player.REPEAT_MODE_OFF
                     }
                     player?.repeatMode = repeatMode
-                }) {
-                    Icon(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
-                        null, tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Purple)
-                }
-                IconButton(onClick = { player?.seekToPreviousMediaItem() }) {
-                    Icon(Icons.Default.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(28.dp))
-                }
-                IconButton(onClick = { if (player?.isPlaying == true) player.pause() else player?.play() },
-                    modifier = Modifier.size(52.dp).clip(CircleShape).background(Purple)) {
-                    Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Black, modifier = Modifier.size(34.dp))
-                }
-                IconButton(onClick = { player?.seekToNextMediaItem() }) {
-                    Icon(Icons.Default.SkipNext, null, tint = Color.White, modifier = Modifier.size(28.dp))
-                }
+                },
+                modifier = Modifier.align(Alignment.CenterEnd).size(44.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = 0.06f))
+            ) {
+                Icon(if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat,
+                    "Modo de repetição",
+                    tint = if (repeatMode == Player.REPEAT_MODE_OFF) Muted else Purple)
             }
-            Spacer(Modifier.width(4.dp))
         }
     }
 }
-
 private fun playSongs(player: Player?, songs: List<LocalSong>, startIndex: Int) {
     if (songs.isEmpty()) return
     val items = songs.map { song ->
