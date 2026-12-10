@@ -2,16 +2,23 @@ package com.blackwave.music
 
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 
 /**
- * Audio effects are attached to ExoPlayer's audio session. The service owns the
- * lifetime; the UI only changes settings through this process-local controller.
+ * Effects are attached to ExoPlayer's audio session.
+ * Bass and spatial processing stay off at zero strength; a small,
+ * adjustable loudness compensation helps offset perceived level loss.
  */
 object AudioEffects {
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var effectsEnabled = false
+    private var bassStrength = 0
+    private var virtualizerStrength = 0
+    private var outputCompensationMb = 150
 
     @Synchronized
     fun attach(audioSessionId: Int) {
@@ -20,6 +27,13 @@ object AudioEffects {
         runCatching { Equalizer(0, audioSessionId) }.onSuccess { equalizer = it }
         runCatching { BassBoost(0, audioSessionId) }.onSuccess { bassBoost = it }
         runCatching { Virtualizer(0, audioSessionId) }.onSuccess { virtualizer = it }
+        runCatching {
+            LoudnessEnhancer(audioSessionId).apply {
+                setTargetGain(outputCompensationMb)
+                enabled = effectsEnabled
+            }
+        }.onSuccess { loudnessEnhancer = it }
+        applyEnabledState()
     }
 
     @Synchronized
@@ -27,9 +41,11 @@ object AudioEffects {
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
+        runCatching { loudnessEnhancer?.release() }
         equalizer = null
         bassBoost = null
         virtualizer = null
+        loudnessEnhancer = null
     }
 
     @Synchronized
@@ -75,18 +91,41 @@ object AudioEffects {
 
     @Synchronized
     fun setEnabled(enabled: Boolean) {
-        runCatching { equalizer?.enabled = enabled }
-        runCatching { bassBoost?.enabled = enabled }
-        runCatching { virtualizer?.enabled = enabled }
+        effectsEnabled = enabled
+        applyEnabledState()
+    }
+
+    @Synchronized
+    private fun applyEnabledState() {
+        runCatching { equalizer?.enabled = effectsEnabled }
+        // Avoid enabling vendor bass/spatial DSP at zero strength: some devices
+        // attenuate the whole signal when these processors are needlessly active.
+        runCatching { bassBoost?.enabled = effectsEnabled && bassStrength > 0 }
+        runCatching { virtualizer?.enabled = effectsEnabled && virtualizerStrength > 0 }
+        runCatching {
+            loudnessEnhancer?.setTargetGain(if (effectsEnabled) outputCompensationMb else 0)
+            loudnessEnhancer?.enabled = effectsEnabled && outputCompensationMb > 0
+        }
     }
 
     @Synchronized
     fun setBassStrength(strength: Int) {
-        runCatching { bassBoost?.setStrength(strength.coerceIn(0, 1000).toShort()) }
+        bassStrength = strength.coerceIn(0, 1000)
+        runCatching { bassBoost?.setStrength(bassStrength.toShort()) }
+        runCatching { bassBoost?.enabled = effectsEnabled && bassStrength > 0 }
     }
 
     @Synchronized
     fun setVirtualizerStrength(strength: Int) {
-        runCatching { virtualizer?.setStrength(strength.coerceIn(0, 1000).toShort()) }
+        virtualizerStrength = strength.coerceIn(0, 1000)
+        runCatching { virtualizer?.setStrength(virtualizerStrength.toShort()) }
+        runCatching { virtualizer?.enabled = effectsEnabled && virtualizerStrength > 0 }
+    }
+
+    @Synchronized
+    fun setOutputCompensation(millibels: Int) {
+        outputCompensationMb = millibels.coerceIn(0, 300)
+        runCatching { loudnessEnhancer?.setTargetGain(outputCompensationMb) }
+        runCatching { loudnessEnhancer?.enabled = effectsEnabled && outputCompensationMb > 0 }
     }
 }
