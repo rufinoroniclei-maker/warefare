@@ -8,7 +8,8 @@ import android.media.audiofx.Virtualizer
 /**
  * Audio effects attached to ExoPlayer's audio session.
  * Bass uses BassBoost plus the low EQ bands as a fallback for devices whose
- * vendor BassBoost implementation is missing or ineffective.
+ * vendor BassBoost implementation is missing or ineffective. BassBoost remains independently
+ * enabled by its own slider, even when the EQ master switch is off.
  */
 object AudioEffects {
     private var equalizer: Equalizer? = null
