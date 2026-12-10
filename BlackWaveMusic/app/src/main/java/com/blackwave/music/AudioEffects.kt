@@ -43,6 +43,8 @@ object AudioEffects {
         for (index in 0 until count) {
             if (prefs.contains("band_$index")) baseBandLevels[index] = prefs.getInt("band_$index", 0)
         }
+        runCatching { bassBoost?.setStrength(bassStrength.toShort()) }
+        runCatching { virtualizer?.setStrength(virtualizerStrength.toShort()) }
         val eq = equalizer
         if (eq != null) {
             for ((index, level) in baseBandLevels) {
