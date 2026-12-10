@@ -109,6 +109,13 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    @Deprecated("Use the system back dispatcher; this keeps the root task exit explicit.")
+    override fun onBackPressed() {
+        // A back action on the root screen means the user is closing the app,
+        // not merely sending it to the background.
+        finishAndRemoveTask()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { BlackWaveApp(this, mediaController) }
