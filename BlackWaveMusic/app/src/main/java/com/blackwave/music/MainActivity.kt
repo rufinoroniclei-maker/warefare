@@ -65,7 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import java.util.Locale
 
 private val Black = Color(0xFF050407)
-private val Panel = Color(0xFF15121B)
+private val Panel = Color(0xCC15121B)
 private val Purple = Color(0xFFE8E8EC)
 private val Muted = Color(0xFF9A93A5)
 
@@ -349,8 +349,7 @@ private fun BlackWaveApp(context: Context, player: Player?) {
                         }
                     }
                     "Equalizador" -> {
-                        EqualizerPage()
-                        Spacer(Modifier.weight(1f))
+                        EqualizerPage(Modifier.weight(1f))
                     }
                     else -> {
                         StemStudioPage(context, songs, player, Modifier.weight(1f))
@@ -557,7 +556,7 @@ private fun EmptyMessage(title: String, message: String, action: (() -> Unit)? =
 }
 
 @Composable
-private fun EqualizerPage() {
+private fun EqualizerPage(modifier: Modifier = Modifier) {
     var available by remember { mutableStateOf(AudioEffects.isAvailable()) }
     var enabled by remember { mutableStateOf(AudioEffects.enabled()) }
     var bandValues by remember { mutableStateOf((0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }) }
@@ -582,7 +581,7 @@ private fun EqualizerPage() {
         }
     }
 
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).padding(14.dp)) {
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).clip(RoundedCornerShape(18.dp)).background(Panel).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("EQUALIZADOR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -681,7 +680,7 @@ private fun EqualizerPage() {
                     AudioEffects.setBassStrength((value * 1000).toInt())
                 },
                 valueRange = 0f..1f,
-                enabled = enabled,
+                enabled = available,
                 colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
                     inactiveTrackColor = Color(0xFF45454B))
             )
