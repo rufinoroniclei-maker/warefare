@@ -30,7 +30,7 @@ object AudioEffects {
         runCatching {
             LoudnessEnhancer(audioSessionId).apply {
                 setTargetGain(outputCompensationMb)
-                enabled = effectsEnabled
+                enabled = outputCompensationMb > 0
             }
         }.onSuccess { loudnessEnhancer = it }
         applyEnabledState()
@@ -102,10 +102,10 @@ object AudioEffects {
         // attenuate the whole signal when these processors are needlessly active.
         runCatching { bassBoost?.enabled = effectsEnabled && bassStrength > 0 }
         runCatching { virtualizer?.enabled = effectsEnabled && virtualizerStrength > 0 }
-        runCatching {
-            loudnessEnhancer?.setTargetGain(if (effectsEnabled) outputCompensationMb else 0)
-            loudnessEnhancer?.enabled = effectsEnabled && outputCompensationMb > 0
-        }
+        // Volume compensation is independent from the EQ/bass/spatial master switch.
+        // This keeps the gain control functional even when the equalizer itself is bypassed.
+        runCatching { loudnessEnhancer?.setTargetGain(outputCompensationMb) }
+        runCatching { loudnessEnhancer?.enabled = outputCompensationMb > 0 }
     }
 
     @Synchronized
@@ -126,6 +126,6 @@ object AudioEffects {
     fun setOutputCompensation(millibels: Int) {
         outputCompensationMb = millibels.coerceIn(0, 300)
         runCatching { loudnessEnhancer?.setTargetGain(outputCompensationMb) }
-        runCatching { loudnessEnhancer?.enabled = effectsEnabled && outputCompensationMb > 0 }
+        runCatching { loudnessEnhancer?.enabled = outputCompensationMb > 0 }
     }
 }
