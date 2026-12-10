@@ -649,16 +649,29 @@ private fun EqualizerPage() {
                         AudioEffects.setOutputCompensation((it * 100).toInt())
                     },
                     valueRange = 0f..3f,
-                    enabled = enabled,
+                    enabled = available,
                     colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
                         inactiveTrackColor = Color(0xFF45454B))
                 )
                 Text("+${"%.1f".format(Locale.US, compensation)} dB", color = Purple, fontSize = 11.sp)
             }
-            Text("GRAVES", color = Muted, fontSize = 10.sp)
-            Slider(value = bass, onValueChange = { bass = it; AudioEffects.setBassStrength((it * 1000).toInt()) },
-                valueRange = 0f..1f, enabled = enabled,
-                colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("GRAVES", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Text("${(bass * 100).toInt()}%", color = Purple, fontSize = 10.sp)
+            }
+            Slider(
+                modifier = Modifier.fillMaxWidth(),
+                value = bass,
+                onValueChange = { value ->
+                    bass = value
+                    AudioEffects.setBassStrength((value * 1000).toInt())
+                },
+                valueRange = 0f..1f,
+                enabled = enabled,
+                colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
+                    inactiveTrackColor = Color(0xFF45454B))
+            )
             Text("ÁUDIO ESPACIAL", color = Muted, fontSize = 10.sp)
             Slider(value = surround, onValueChange = { surround = it; AudioEffects.setVirtualizerStrength((it * 1000).toInt()) },
                 valueRange = 0f..1f, enabled = enabled,
@@ -975,7 +988,7 @@ private fun PlayerPanel(player: Player?) {
     Column(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
-            .background(Color(0xD915121B))
+            .background(Color(0xAE15121B))
             .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
             .padding(horizontal = 15.dp, vertical = 13.dp)
     ) {
