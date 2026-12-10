@@ -127,14 +127,22 @@ private fun BlackWaveApp(context: Context, player: Player?) {
     var songs by remember { mutableStateOf(emptyList<LocalSong>()) }
     var permissionGranted by remember { mutableStateOf(hasAudioPermission(context)) }
     var playlists by remember { mutableStateOf(PlaylistStore.load(context)) }
-    var page by remember { mutableStateOf("Músicas") }
-    var openedPlaylistId by remember { mutableStateOf<String?>(null) }
+    var page by remember { mutableStateOf(AppUiState.load(context, "page", "Músicas")) }
+    var openedPlaylistId by remember { mutableStateOf(AppUiState.load(context, "openedPlaylistId", "").ifBlank { null }) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var songToAdd by remember { mutableStateOf<LocalSong?>(null) }
-    var libraryMode by remember { mutableStateOf("Músicas") }
-    var selectedArtist by remember { mutableStateOf<String?>(null) }
-    var selectedAlbumKey by remember { mutableStateOf<String?>(null) }
+    var libraryMode by remember { mutableStateOf(AppUiState.load(context, "libraryMode", "Músicas")) }
+    var selectedArtist by remember { mutableStateOf(AppUiState.load(context, "selectedArtist", "").ifBlank { null }) }
+    var selectedAlbumKey by remember { mutableStateOf(AppUiState.load(context, "selectedAlbumKey", "").ifBlank { null }) }
+
+    LaunchedEffect(page, openedPlaylistId, libraryMode, selectedArtist, selectedAlbumKey) {
+        AppUiState.save(context, "page", page)
+        AppUiState.save(context, "openedPlaylistId", openedPlaylistId)
+        AppUiState.save(context, "libraryMode", libraryMode)
+        AppUiState.save(context, "selectedArtist", selectedArtist)
+        AppUiState.save(context, "selectedAlbumKey", selectedAlbumKey)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
