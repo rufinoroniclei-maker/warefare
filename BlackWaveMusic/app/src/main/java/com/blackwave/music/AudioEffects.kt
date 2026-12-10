@@ -1,5 +1,6 @@
 package com.blackwave.music
 
+import android.content.Context
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
@@ -21,9 +22,38 @@ object AudioEffects {
     private var virtualizerStrength = 0
     private var outputCompensationMb = 150
     private val baseBandLevels = mutableMapOf<Int, Int>()
+    private var appContext: Context? = null
+
+    private fun persistSettings() {
+        val prefs = appContext?.getSharedPreferences("blackwave_audio", Context.MODE_PRIVATE) ?: return
+        val edit = prefs.edit().putBoolean("enabled", effectsEnabled)
+            .putInt("bass", bassStrength).putInt("virtualizer", virtualizerStrength)
+            .putInt("compensation", outputCompensationMb).putInt("band_count", baseBandLevels.size)
+        baseBandLevels.forEach { (index, level) -> edit.putInt("band_$index", level) }
+        edit.apply()
+    }
+
+    private fun restoreSettings() {
+        val prefs = appContext?.getSharedPreferences("blackwave_audio", Context.MODE_PRIVATE) ?: return
+        effectsEnabled = prefs.getBoolean("enabled", effectsEnabled)
+        bassStrength = prefs.getInt("bass", bassStrength).coerceIn(0, 1000)
+        virtualizerStrength = prefs.getInt("virtualizer", virtualizerStrength).coerceIn(0, 1000)
+        outputCompensationMb = prefs.getInt("compensation", outputCompensationMb).coerceIn(0, 300)
+        val count = prefs.getInt("band_count", 0).coerceAtMost(bandCount())
+        for (index in 0 until count) {
+            if (prefs.contains("band_$index")) baseBandLevels[index] = prefs.getInt("band_$index", 0)
+        }
+        val eq = equalizer
+        if (eq != null) {
+            for ((index, level) in baseBandLevels) {
+                if (index < eq.numberOfBands.toInt()) runCatching { eq.setBandLevel(index.toShort(), level.toShort()) }
+            }
+        }
+    }
 
     @Synchronized
-    fun attach(audioSessionId: Int) {
+    fun attach(context: Context, audioSessionId: Int) {
+        appContext = context.applicationContext
         release()
         if (audioSessionId <= 0) return
         runCatching { Equalizer(0, audioSessionId) }.onSuccess {
@@ -41,6 +71,7 @@ object AudioEffects {
                 enabled = outputCompensationMb > 0
             }
         }.onSuccess { loudnessEnhancer = it }
+        restoreSettings()
         applyEnabledState()
     }
 
@@ -96,6 +127,7 @@ object AudioEffects {
         val eq = equalizer ?: return
         val bounded = level.coerceIn(bandLevelRange().first, bandLevelRange().second)
         baseBandLevels[index] = bounded
+        persistSettings()
         runCatching { eq.setBandLevel(index.toShort(), (bounded + bassBandBoost()).coerceIn(bandLevelRange().first, bandLevelRange().second).toShort()) }
     }
 
@@ -115,6 +147,7 @@ object AudioEffects {
                 baseBandLevels[i] = eq.getBandLevel(i.toShort()).toInt()
             }
             applyBassToEqualizer()
+            persistSettings()
         }
     }
 
@@ -125,6 +158,7 @@ object AudioEffects {
     fun setEnabled(enabled: Boolean) {
         effectsEnabled = enabled
         applyEnabledState()
+        persistSettings()
     }
 
     @Synchronized
@@ -144,6 +178,7 @@ object AudioEffects {
         runCatching { bassBoost?.setStrength(bassStrength.toShort()) }
         runCatching { bassBoost?.enabled = bassStrength > 0 }
         applyBassToEqualizer()
+        persistSettings()
     }
 
     @Synchronized
@@ -171,6 +206,7 @@ object AudioEffects {
         virtualizerStrength = strength.coerceIn(0, 1000)
         runCatching { virtualizer?.setStrength(virtualizerStrength.toShort()) }
         runCatching { virtualizer?.enabled = effectsEnabled && virtualizerStrength > 0 }
+        persistSettings()
     }
 
     @Synchronized
@@ -178,5 +214,6 @@ object AudioEffects {
         outputCompensationMb = millibels.coerceIn(0, 300)
         runCatching { loudnessEnhancer?.setTargetGain(outputCompensationMb) }
         runCatching { loudnessEnhancer?.enabled = outputCompensationMb > 0 }
+        persistSettings()
     }
 }
