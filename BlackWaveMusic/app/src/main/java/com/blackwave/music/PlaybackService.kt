@@ -28,7 +28,7 @@ class PlaybackService : MediaSessionService() {
         val player = ExoPlayer.Builder(this).build()
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
-                AudioEffects.attach(audioSessionId)
+                AudioEffects.attach(this@PlaybackService, audioSessionId)
             }
 
             override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
@@ -51,7 +51,7 @@ class PlaybackService : MediaSessionService() {
                 saveSnapshot(player)
             }
         })
-        if (player.audioSessionId > 0) AudioEffects.attach(player.audioSessionId)
+        if (player.audioSessionId > 0) AudioEffects.attach(this, player.audioSessionId)
         mediaSession = MediaSession.Builder(this, player).build()
         // Restore the last queue only after the player and session are ready.
         PlaybackSnapshotStore.restore(this, player)
