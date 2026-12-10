@@ -563,9 +563,9 @@ private fun EqualizerPage() {
     var bandValues by remember { mutableStateOf((0 until AudioEffects.bandCount()).map { AudioEffects.bandLevel(it) }) }
     var presetNames by remember { mutableStateOf(AudioEffects.presetNames()) }
     var selectedPreset by remember { mutableIntStateOf(-1) }
-    var bass by remember { mutableFloatStateOf(0f) }
-    var surround by remember { mutableFloatStateOf(0f) }
-    var compensation by remember { mutableFloatStateOf(1.5f) }
+    var bass by remember { mutableFloatStateOf(AudioEffects.bassStrength() / 1000f) }
+    var surround by remember { mutableFloatStateOf(AudioEffects.virtualizerStrength() / 1000f) }
+    var compensation by remember { mutableFloatStateOf(AudioEffects.outputCompensationMb() / 100f) }
     val range = AudioEffects.bandLevelRange()
     val minLevel = range.first.toFloat()
     val maxLevel = range.second.toFloat()
@@ -647,16 +647,18 @@ private fun EqualizerPage() {
             }
             Divider(color = Color(0xFF38383E), modifier = Modifier.padding(vertical = 5.dp))
             Text("COMPENSAÇÃO DE VOLUME", color = Muted, fontSize = 10.sp)
+            Text("Ajuste de ganho de saída independente do equalizador (0 a +3 dB).",
+                color = Muted, fontSize = 10.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Slider(
                     modifier = Modifier.weight(1f),
                     value = compensation,
                     onValueChange = {
                         compensation = it
-                        AudioEffects.setOutputCompensation((it * 100).toInt())
+                        AudioEffects.setOutputCompensation((it * 100f).toInt())
                     },
                     valueRange = 0f..3f,
-                    enabled = available,
+                    enabled = AudioEffects.isVolumeCompensationAvailable(),
                     colors = SliderDefaults.colors(thumbColor = Purple, activeTrackColor = Purple,
                         inactiveTrackColor = Color(0xFF45454B))
                 )
@@ -664,7 +666,11 @@ private fun EqualizerPage() {
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("GRAVES", color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("GRAVE", color = Muted, fontSize = 10.sp)
+                    Text("Reforça as frequências baixas (subgrave e médio-grave).",
+                        color = Muted, fontSize = 10.sp)
+                }
                 Text("${(bass * 100).toInt()}%", color = Purple, fontSize = 10.sp)
             }
             Slider(
