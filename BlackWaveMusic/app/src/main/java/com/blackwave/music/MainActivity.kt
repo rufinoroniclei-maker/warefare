@@ -109,11 +109,11 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
-    @Deprecated("Use the system back dispatcher; this keeps the root task exit explicit.")
+    @Deprecated("Use the system back dispatcher; this keeps playback and the app available in the background.")
     override fun onBackPressed() {
-        // A back action on the root screen means the user is closing the app,
-        // not merely sending it to the background.
-        finishAndRemoveTask()
+        // Back now minimizes the app instead of closing/removing its task.
+        // Playback can continue in the foreground media service.
+        moveTaskToBack(true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
